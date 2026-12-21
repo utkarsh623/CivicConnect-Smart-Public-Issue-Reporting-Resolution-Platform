@@ -12,11 +12,25 @@ export interface Mailer {
   sendMail(message: OutgoingEmail): Promise<void>;
 }
 
-export function createSmtpMailer(config: { host: string; port: number; from: string }): Mailer {
+export function createSmtpMailer(config: {
+  host: string;
+  port: number;
+  from: string;
+  user?: string | undefined;
+  pass?: string | undefined;
+}): Mailer {
   const transporter = nodemailer.createTransport({
     host: config.host,
     port: config.port,
-    secure: false,
+    secure: config.port === 465,
+    ...(config.user && config.pass
+      ? {
+          auth: {
+            user: config.user,
+            pass: config.pass,
+          },
+        }
+      : {}),
   });
 
   return {
@@ -34,6 +48,8 @@ export function createSmtpMailer(config: { host: string; port: number; from: str
           { err: err instanceof Error ? err.message : 'SMTP error' },
           'Failed to send outgoing email',
         );
+        // Re-throw so BullMQ / retry queue backoff handles transient SMTP failures
+        throw err;
       }
     },
   };

@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import type { PublicNotification, PublicUser } from '@civicconnect/shared';
 import { fetchNotifications } from '../api/notificationsApi';
+import { getSocketOrigin } from '../../../lib/apiClient';
 
 export function NotificationBell({ user }: { user: PublicUser | null | undefined }) {
   const { t } = useTranslation();
@@ -22,11 +23,13 @@ export function NotificationBell({ user }: { user: PublicUser | null | undefined
   useEffect(() => {
     if (!user || typeof window === 'undefined') return;
 
-    const socket = io({
+    const socketOrigin = getSocketOrigin();
+    const socketOptions = {
       withCredentials: true,
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 3,
-    });
+    };
+    const socket = socketOrigin ? io(socketOrigin, socketOptions) : io(socketOptions);
 
     socket.on('notification', (payload: PublicNotification) => {
       setLiveToast(payload);

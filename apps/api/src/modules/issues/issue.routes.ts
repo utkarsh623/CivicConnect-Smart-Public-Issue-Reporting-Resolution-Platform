@@ -24,6 +24,7 @@ import {
   type TransitionIssueStatusInput,
 } from '@civicconnect/shared';
 import { unauthorized } from '../../lib/errors.js';
+import type { MetricsBundle } from '../../lib/metrics.js';
 import { requirePolicy } from '../../middleware/auth.middleware.js';
 import { validateRequest } from '../../middleware/validate.middleware.js';
 import { findDuplicateCandidates } from './duplicate.service.js';
@@ -56,6 +57,7 @@ export function createIssuesRouter(options: {
   upvoteLimiter?: RateLimitRequestHandler | undefined;
   captchaMiddleware?: RequestHandler | undefined;
   notifier?: NotificationDispatcher | undefined;
+  metrics?: MetricsBundle | undefined;
 }): Router {
   const router = Router();
 
@@ -88,6 +90,10 @@ export function createIssuesRouter(options: {
     if (!req.authUser) throw unauthorized();
     const body = (res.locals.validated as { body: CreateIssueInput }).body;
     const issue = await createIssue(req.authUser, body, req.ip ?? 'unknown', options.notifier);
+    options.metrics?.issuesCreatedTotal.inc({
+      category: issue.category,
+      routing_status: issue.routingStatus,
+    });
     res.status(201).json({ ok: true, issue });
   });
 
@@ -152,6 +158,7 @@ export function createIssuesRouter(options: {
           userAgent: req.header('user-agent') ?? 'unknown',
         },
         options.notifier,
+        options.metrics,
       );
       res.status(200).json({ ok: true, issue });
     },
@@ -176,6 +183,7 @@ export function createIssuesRouter(options: {
           userAgent: req.header('user-agent') ?? 'unknown',
         },
         options.notifier,
+        options.metrics,
       );
       res.status(200).json({ ok: true, issue });
     },
@@ -200,6 +208,7 @@ export function createIssuesRouter(options: {
           userAgent: req.header('user-agent') ?? 'unknown',
         },
         options.notifier,
+        options.metrics,
       );
       res.status(200).json({ ok: true, issue });
     },
@@ -224,6 +233,7 @@ export function createIssuesRouter(options: {
           userAgent: req.header('user-agent') ?? 'unknown',
         },
         options.notifier,
+        options.metrics,
       );
       res.status(200).json({ ok: true, issue });
     },

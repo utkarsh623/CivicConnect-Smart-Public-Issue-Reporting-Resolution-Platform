@@ -10,6 +10,7 @@ import {
   type VerifyUploadInput,
 } from '@civicconnect/shared';
 import { AppError, badRequest, forbidden, notFound, unauthorized } from '../../lib/errors.js';
+import type { MetricsBundle } from '../../lib/metrics.js';
 import { requirePolicy } from '../../middleware/auth.middleware.js';
 import { validateRequest } from '../../middleware/validate.middleware.js';
 import { validateAndSanitizeImage } from './imageProcessor.js';
@@ -26,9 +27,10 @@ export function createUploadRouter(options: {
   storage: ObjectStorageAdapter;
   signingSecret: string;
   uploadLimiter: RateLimitRequestHandler;
+  metrics?: MetricsBundle | undefined;
 }): Router {
   const router = Router();
-  const { requireAuth, storage, signingSecret, uploadLimiter } = options;
+  const { requireAuth, storage, signingSecret, uploadLimiter, metrics } = options;
 
   router.post(
     '/sign',
@@ -76,6 +78,7 @@ export function createUploadRouter(options: {
           throw badRequest('Missing signed upload parameters');
         }
         if (!verifyLocalPutParams(signingSecret, key, ct, exp, sig)) {
+          metrics?.uploadFailuresTotal.inc({ reason: 'bad_signature' });
           throw forbidden('Invalid or expired signed upload URL', 'UPLOAD_SIGNATURE_INVALID');
         }
         if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
@@ -120,6 +123,7 @@ export function createUploadRouter(options: {
       // Ensure objectKey belongs to the authenticated user's prefix (prevents key hijacking)
       const segments = objectKey.split('/');
       if (segments[0] !== 'issues' || segments[2] !== req.authUser.id) {
+        metrics?.uploadFailuresTotal.inc({ reason: 'forbidden_key' });
         throw forbidden('Upload key does not belong to current user');
       }
 
@@ -128,6 +132,7 @@ export function createUploadRouter(options: {
         throw notFound('Uploaded file not found in storage');
       }
       if (rawObj.body.length > MAX_UPLOAD_BYTES) {
+        metrics?.uploadFailuresTotal.inc({ reason: 'oversized' });
         await storage.deleteObject(objectKey);
         throw badRequest('File exceeds 5 MB limit');
       }
@@ -136,6 +141,7 @@ export function createUploadRouter(options: {
       try {
         processed = await validateAndSanitizeImage(rawObj.body);
       } catch {
+        metrics?.uploadFailuresTotal.inc({ reason: 'invalid_magic_bytes' });
         await storage.deleteObject(objectKey);
         throw new AppError({
           statusCode: 400,

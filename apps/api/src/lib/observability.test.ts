@@ -1,14 +1,20 @@
+import express from 'express';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import nodemailer from 'nodemailer';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
+import { loadEnv } from '../config/env.js';
 import { runDataRetentionOnce } from '../jobs/retention.job.js';
+import { createErrorMiddleware } from '../middleware/error.middleware.js';
 import { ActionTokenModel } from '../modules/auth/actionToken.model.js';
 import { RefreshTokenModel } from '../modules/auth/refreshToken.model.js';
 import { NotificationModel } from '../modules/notifications/notification.model.js';
+import { createSmtpMailer } from './mailer.js';
 import { createMetricsBundle } from './metrics.js';
 import { connectMongo, disconnectMongo } from './mongo.js';
+import * as sentry from './sentry.js';
 import { initApiSentry, scrubApiSentryEvent } from './sentry.js';
 
 describe('Phase 10 Observability — Prometheus /metrics, Sentry Init & Data Retention Job', () => {
@@ -169,5 +175,91 @@ describe('Phase 10 Observability — Prometheus /metrics, Sentry Init & Data Ret
     expect(await RefreshTokenModel.countDocuments()).toBe(1);
     expect(await ActionTokenModel.countDocuments()).toBe(1);
     expect(await NotificationModel.countDocuments()).toBe(1);
+  });
+
+  it('rethrows SMTP failures for queue retries and wires auth/TLS options', async () => {
+    const smtpErr = new Error('SMTP connection refused');
+    const sendMailMock = vi.fn().mockRejectedValue(smtpErr);
+    const transportSpy = vi
+      .spyOn(nodemailer, 'createTransport')
+      .mockReturnValue({ sendMail: sendMailMock } as unknown as ReturnType<
+        typeof nodemailer.createTransport
+      >);
+
+    try {
+      const mailer = createSmtpMailer({
+        host: 'smtp.example.in',
+        port: 465,
+        from: 'CivicConnect <no-reply@example.in>',
+        user: 'apikey',
+        pass: 'secret-smtp-pass',
+      });
+
+      expect(transportSpy).toHaveBeenCalledWith({
+        host: 'smtp.example.in',
+        port: 465,
+        secure: true,
+        auth: { user: 'apikey', pass: 'secret-smtp-pass' },
+      });
+
+      await expect(
+        mailer.sendMail({
+          to: 'citizen@example.in',
+          subject: 'Test',
+          text: 'Hello',
+        }),
+      ).rejects.toThrow('SMTP connection refused');
+    } finally {
+      transportSpy.mockRestore();
+    }
+  });
+
+  it('maps PORT to API_PORT when API_PORT is unset and captures unhandled 500 errors in Sentry', async () => {
+    const baseEnv = {
+      MONGO_URI: 'mongodb://127.0.0.1:27017/civicconnect',
+      REDIS_URL: 'redis://127.0.0.1:6379',
+      JWT_ACCESS_SECRET: 'a'.repeat(32),
+      JWT_REFRESH_SECRET: 'b'.repeat(32),
+      CSRF_SECRET: 'c'.repeat(32),
+    };
+
+    expect(loadEnv({ ...baseEnv, PORT: '10000' }).API_PORT).toBe(10000);
+    expect(loadEnv({ ...baseEnv, PORT: '10000', API_PORT: '4000' }).API_PORT).toBe(4000);
+
+    const captureSpy = vi.spyOn(sentry, 'captureApiException').mockImplementation(() => undefined);
+    try {
+      const errorApp = express();
+      errorApp.get('/boom', () => {
+        throw new Error('Unexpected database timeout');
+      });
+      errorApp.use(createErrorMiddleware('production'));
+
+      const res = await request(errorApp).get('/boom');
+      expect(res.status).toBe(500);
+      expect((res.body as { error: { message: string } }).error.message).toBe(
+        'Internal server error',
+      );
+      expect(captureSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      captureSpy.mockRestore();
+    }
+  });
+
+  it('increments uploadFailuresTotal when /uploads/direct rejects a bad signature', async () => {
+    const metrics = createMetricsBundle({ collectDefaults: false });
+    const app = createApp({ enableHttpLogs: false, metrics });
+
+    const badUpload = await request(app)
+      .put('/api/v1/uploads/direct')
+      .query({ key: 'issues/2026/u1/test.jpg', ct: 'image/jpeg', exp: '9999999999', sig: 'bad' })
+      .set('Content-Type', 'application/octet-stream')
+      .send(Buffer.from('not-an-image'));
+    expect(badUpload.status).toBe(403);
+
+    const metricsRes = await request(app).get('/metrics');
+    expect(metricsRes.status).toBe(200);
+    expect(metricsRes.text).toContain(
+      'civicconnect_upload_failures_total{reason="bad_signature"} 1',
+    );
   });
 });

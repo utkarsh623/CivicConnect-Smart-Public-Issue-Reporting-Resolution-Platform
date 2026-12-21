@@ -17,7 +17,14 @@ export class ApiClientError extends Error {
   }
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+
+export function getSocketOrigin(baseUrl: string = API_BASE): string | undefined {
+  if (/^https?:\/\//i.test(baseUrl)) {
+    return new URL(baseUrl).origin;
+  }
+  return undefined;
+}
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function readCookie(name: string): string | undefined {

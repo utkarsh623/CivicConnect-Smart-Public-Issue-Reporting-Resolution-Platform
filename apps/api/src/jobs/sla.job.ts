@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { logger } from '../lib/logger.js';
+import type { MetricsBundle } from '../lib/metrics.js';
 import { IssueModel } from '../modules/issues/issue.model.js';
 import { IssueHistoryModel } from '../modules/issues/issueHistory.model.js';
 import { recomputeOpenIssuePriorities } from '../modules/issues/priority.service.js';
@@ -84,6 +85,7 @@ export async function runSlaCheckOnce(options: {
 
 export async function runAutoCloseResolvedIssues(options: {
   dispatcher: NotificationDispatcher;
+  metrics?: MetricsBundle | undefined;
   now?: Date | undefined;
   days?: number | undefined;
 }): Promise<{ closedCount: number }> {
@@ -103,6 +105,7 @@ export async function runAutoCloseResolvedIssues(options: {
     issue.status = 'CLOSED';
     issue.closedAt = now;
     await issue.save();
+    options.metrics?.issueTransitionsTotal.inc({ from: 'RESOLVED', to: 'CLOSED' });
 
     await IssueHistoryModel.create({
       issueId: issue._id,
@@ -132,15 +135,32 @@ export async function runAutoCloseResolvedIssues(options: {
 
 export function startScheduledJobs(options: {
   dispatcher: NotificationDispatcher;
+  metrics?: MetricsBundle | undefined;
   intervalMs?: number | undefined;
 }): { stop: () => void } {
   const intervalMs = options.intervalMs ?? 60 * 60 * 1000;
   const timer = setInterval(() => {
     void Promise.allSettled([
       runSlaCheckOnce({ dispatcher: options.dispatcher }),
-      runAutoCloseResolvedIssues({ dispatcher: options.dispatcher }),
+      runAutoCloseResolvedIssues({ dispatcher: options.dispatcher, metrics: options.metrics }),
       recomputeOpenIssuePriorities(),
-      runDataRetentionOnce(),
+      runDataRetentionOnce().then((res) => {
+        if (options.metrics) {
+          options.metrics.retentionDeletedTotal.inc(
+            { collection: 'refresh_tokens' },
+            res.refreshTokensDeleted,
+          );
+          options.metrics.retentionDeletedTotal.inc(
+            { collection: 'action_tokens' },
+            res.actionTokensDeleted,
+          );
+          options.metrics.retentionDeletedTotal.inc(
+            { collection: 'notifications' },
+            res.notificationsDeleted,
+          );
+        }
+        return res;
+      }),
     ]).catch((err) => {
       logger.warn(
         { err: err instanceof Error ? err.message : 'job failure' },

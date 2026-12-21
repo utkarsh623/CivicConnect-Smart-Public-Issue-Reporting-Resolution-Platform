@@ -4,7 +4,7 @@ import type {
   PublicSummaryResponse,
   ScoringConfig,
 } from '@civicconnect/shared';
-import { apiFetch } from '../../../lib/apiClient';
+import { API_BASE, apiFetch } from '../../../lib/apiClient';
 
 export async function fetchAnalyticsOverview(params: {
   days?: number;
@@ -44,7 +44,7 @@ export async function downloadAnalyticsCsv(params: {
   if (params.state) search.set('state', params.state);
   if (params.authorityId) search.set('authorityId', params.authorityId);
   const qs = search.toString();
-  const res = await fetch(`/api/v1/admin/analytics/export.csv${qs ? `?${qs}` : ''}`, {
+  const res = await fetch(`${API_BASE}/admin/analytics/export.csv${qs ? `?${qs}` : ''}`, {
     credentials: 'include',
   });
   if (!res.ok) {

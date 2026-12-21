@@ -1,7 +1,9 @@
 name: Deploy
 
 on:
-  push:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -15,11 +17,13 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  build-and-verify:
-    name: Build & Push Container Images
+  verify-docker-images:
+    name: Verify Production Docker Builds
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -33,8 +37,10 @@ jobs:
 
   deploy-staging:
     name: Deploy Staging & Smoke Test
-    needs: build-and-verify
-    if: github.ref == 'refs/heads/main' || inputs.target_env == 'staging'
+    needs: verify-docker-images
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target_env == 'staging')
     runs-on: ubuntu-latest
     environment: staging
     steps:
@@ -60,7 +66,7 @@ jobs:
 
   deploy-production:
     name: Promote to Production (Manual Approval)
-    needs: deploy-staging
+    needs: verify-docker-images
     if: github.event_name == 'workflow_dispatch' && inputs.target_env == 'production'
     runs-on: ubuntu-latest
     environment: production

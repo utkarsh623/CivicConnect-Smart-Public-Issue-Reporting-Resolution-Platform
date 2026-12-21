@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 import { AppError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { getRequestId } from '../lib/requestContext.js';
+import { captureApiException } from '../lib/sentry.js';
 
 interface JsonSyntaxError extends SyntaxError {
   status?: number;
@@ -71,6 +72,7 @@ export function createErrorMiddleware(nodeEnv = process.env.NODE_ENV ?? 'develop
           : 'Internal server error';
 
     logger.error({ err }, 'Unhandled error in Express request');
+    captureApiException(err);
 
     res.status(500).json({
       ok: false,

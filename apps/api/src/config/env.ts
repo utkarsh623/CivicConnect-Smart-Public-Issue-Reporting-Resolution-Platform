@@ -46,6 +46,14 @@ const envSchema = z.object({
   COOKIE_SECURE: optionalBoolFromString,
   SMTP_HOST: z.string().min(1).default('localhost'),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  SMTP_USER: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  SMTP_PASS: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
   EMAIL_FROM: z.string().min(3).default('CivicConnect <no-reply@civicconnect.example.in>'),
   TERMS_VERSION: z.string().min(1).default('2026-12'),
   PRIVACY_VERSION: z.string().min(1).default('2026-12'),
@@ -93,7 +101,11 @@ const envSchema = z.object({
 export type AppEnv = z.infer<typeof envSchema>;
 
 export function loadEnv(rawEnv: Record<string, string | undefined> = process.env): AppEnv {
-  const parsed = envSchema.safeParse(rawEnv);
+  const normalized =
+    rawEnv.API_PORT === undefined && rawEnv.PORT !== undefined
+      ? { ...rawEnv, API_PORT: rawEnv.PORT }
+      : rawEnv;
+  const parsed = envSchema.safeParse(normalized);
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`)

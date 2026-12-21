@@ -259,6 +259,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       storage,
       signingSecret: authConfig.csrfSecret,
       uploadLimiter: issueRateLimiters.upload,
+      metrics,
     }),
   );
   apiV1.use(
@@ -270,6 +271,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       upvoteLimiter: issueRateLimiters.upvote,
       captchaMiddleware,
       notifier,
+      metrics,
     }),
   );
   apiV1.use('/reports', createAbuseReportsRouter({ requireAuth }));

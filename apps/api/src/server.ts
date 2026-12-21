@@ -34,6 +34,8 @@ const mailer = createSmtpMailer({
   host: env.SMTP_HOST,
   port: env.SMTP_PORT,
   from: env.EMAIL_FROM,
+  user: env.SMTP_USER,
+  pass: env.SMTP_PASS,
 });
 
 const storage =
@@ -148,7 +150,7 @@ async function start(): Promise<void> {
     });
   });
 
-  scheduledJobs = startScheduledJobs({ dispatcher });
+  scheduledJobs = startScheduledJobs({ dispatcher, metrics });
 
   server.listen(env.API_PORT, host, () => {
     logger.info({ port: env.API_PORT, env: env.NODE_ENV }, 'CivicConnect API started');

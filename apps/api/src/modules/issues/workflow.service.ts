@@ -20,6 +20,7 @@ import {
 } from '@civicconnect/shared';
 import { hashSha256 } from '../../lib/crypto.js';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
+import type { MetricsBundle } from '../../lib/metrics.js';
 import { recordAuditEvent } from '../audit/auditLog.repository.js';
 import { AuthorityModel } from '../authorities/authority.model.js';
 import { DepartmentModel } from '../authorities/department.model.js';
@@ -91,6 +92,7 @@ export async function transitionIssueStatus(
   input: TransitionIssueStatusInput,
   meta: RequestMeta,
   notifier?: NotificationDispatcher,
+  metrics?: MetricsBundle,
 ): Promise<PublicIssueDetail> {
   const issue = await findIssueByIdOrPublicId(idOrPublicId);
   const previousStatus = issue.status;
@@ -217,6 +219,7 @@ export async function transitionIssueStatus(
 
   issue.status = input.to;
   await issue.save();
+  metrics?.issueTransitionsTotal.inc({ from: previousStatus, to: input.to });
 
   if (input.to === 'DUPLICATE' && masterIssueObjectId) {
     await mergeDuplicateIntoMaster(issue._id, masterIssueObjectId, notifier);
@@ -291,6 +294,7 @@ export async function assignIssue(
   input: AssignIssueInput,
   meta: RequestMeta,
   notifier?: NotificationDispatcher,
+  metrics?: MetricsBundle,
 ): Promise<PublicIssueDetail> {
   if (
     actor.role !== 'DEPARTMENT_MANAGER' &&
@@ -380,6 +384,9 @@ export async function assignIssue(
     issue.slaDueAt = new Date(Date.now() + authority.defaultSlaHours * 3600_000);
   }
   await issue.save();
+  if (nextStatus !== previousStatus) {
+    metrics?.issueTransitionsTotal.inc({ from: previousStatus, to: nextStatus });
+  }
 
   const remarks =
     input.remarks?.trim() ||
@@ -446,6 +453,7 @@ export async function confirmIssueResolution(
   input: ConfirmIssueInput,
   meta: RequestMeta,
   notifier?: NotificationDispatcher,
+  metrics?: MetricsBundle,
 ): Promise<PublicIssueDetail> {
   return transitionIssueStatus(
     actor,
@@ -457,6 +465,7 @@ export async function confirmIssueResolution(
     },
     meta,
     notifier,
+    metrics,
   );
 }
 
@@ -466,6 +475,7 @@ export async function reopenIssueByReporter(
   input: ReopenIssueInput,
   meta: RequestMeta,
   notifier?: NotificationDispatcher,
+  metrics?: MetricsBundle,
 ): Promise<PublicIssueDetail> {
   if (input.attachments.length > 0) {
     verifyOwnedUploadKeys(actor.id, input.attachments);
@@ -494,6 +504,7 @@ export async function reopenIssueByReporter(
     },
     meta,
     notifier,
+    metrics,
   );
 }
 
