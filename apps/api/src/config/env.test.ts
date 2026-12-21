@@ -41,4 +41,17 @@ describe('API env config validation', () => {
     expect(() => loadEnv({ ...validEnv, JWT_ACCESS_SECRET: 'short' })).toThrow(/JWT_ACCESS_SECRET/);
     expect(() => loadEnv({ ...validEnv, CSRF_SECRET: undefined })).toThrow(/CSRF_SECRET/);
   });
+
+  it('parses optional S3 config and rejects invalid S3 URLs', () => {
+    const withEmptyS3 = loadEnv({
+      ...validEnv,
+      S3_ENDPOINT: '',
+      S3_ACCESS_KEY_ID: '',
+      S3_PUBLIC_BASE_URL: '',
+    });
+    expect(withEmptyS3.S3_ENDPOINT).toBeUndefined();
+    expect(withEmptyS3.S3_BUCKET).toBe('civicconnect-media');
+
+    expect(() => loadEnv({ ...validEnv, S3_ENDPOINT: 'not-a-url' })).toThrow(/S3_ENDPOINT/);
+  });
 });

@@ -41,6 +41,38 @@ export function createRequireAuth(jwtAccessSecret: string) {
   };
 }
 
+export function createOptionalAuth(jwtAccessSecret: string) {
+  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    const cookies = req.cookies as Record<string, unknown> | undefined;
+    const rawToken =
+      typeof cookies?.[ACCESS_COOKIE_NAME] === 'string' ? cookies[ACCESS_COOKIE_NAME] : '';
+    if (!rawToken) {
+      next();
+      return;
+    }
+
+    try {
+      const payload = await verifyAccessToken(rawToken, jwtAccessSecret);
+      const user = await findActiveUserById(payload.sub);
+      if (user) {
+        req.authUser = {
+          id: user.id,
+          role: user.role,
+          isActive: user.isActive,
+          isEmailVerified: user.isEmailVerified,
+          authorityId: user.authorityId,
+          state: user.state,
+          email: user.email,
+          name: user.name,
+        };
+      }
+    } catch {
+      // Optional auth ignores expired/invalid tokens on public read routes
+    }
+    next();
+  };
+}
+
 export function requirePolicy(
   action: PolicyAction,
   resolveResource?: (

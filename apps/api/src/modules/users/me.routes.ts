@@ -1,5 +1,10 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
-import { updateProfileSchema, type UpdateProfileInput } from '@civicconnect/shared';
+import {
+  paginationQuerySchema,
+  updateProfileSchema,
+  type PaginationQuery,
+  type UpdateProfileInput,
+} from '@civicconnect/shared';
 import { clearAuthCookies, type CookieConfig } from '../../lib/cookies.js';
 import { generateOpaqueToken, hashSha256 } from '../../lib/crypto.js';
 import { notFound, unauthorized } from '../../lib/errors.js';
@@ -7,6 +12,7 @@ import { requirePolicy } from '../../middleware/auth.middleware.js';
 import { validateRequest } from '../../middleware/validate.middleware.js';
 import { recordAuditEvent } from '../audit/auditLog.repository.js';
 import { listActiveUserSessions, revokeAllUserRefreshTokens } from '../auth/token.repository.js';
+import { listUserIssues } from '../issues/issue.service.js';
 import { anonymizeUser, findActiveUserById, updateUserProfile } from './user.repository.js';
 
 export function createMeRouter(options: {
@@ -38,6 +44,19 @@ export function createMeRouter(options: {
       const updated = await updateUserProfile(req.authUser.id, body);
       if (!updated) throw notFound('User not found');
       res.status(200).json({ ok: true, user: updated });
+    },
+  );
+
+  router.get(
+    '/issues',
+    options.requireAuth,
+    requirePolicy('me:read'),
+    validateRequest({ query: paginationQuerySchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { page, limit } = (res.locals.validated as { query: PaginationQuery }).query;
+      const result = await listUserIssues(req.authUser.id, page, limit);
+      res.status(200).json({ ok: true, ...result });
     },
   );
 

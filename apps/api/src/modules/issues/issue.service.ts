@@ -1,0 +1,318 @@
+import mongoose from 'mongoose';
+import {
+  can,
+  type AuthorityPublicSummary,
+  type CreateIssueInput,
+  type IssueHistoryEntry,
+  type IssueSeverity,
+  type ListIssuesQuery,
+  type PolicyActor,
+  type PublicIssueDetail,
+  type PublicIssueSummary,
+} from '@civicconnect/shared';
+import { hashSha256 } from '../../lib/crypto.js';
+import { forbidden, notFound } from '../../lib/errors.js';
+import { recordAuditEvent } from '../audit/auditLog.repository.js';
+import { AuthorityModel } from '../authorities/authority.model.js';
+import { toAuthorityPublicSummary } from '../authorities/authority.service.js';
+import { resolveLocationAndAuthority } from '../geo/geo.service.js';
+import { nextIssuePublicId } from './counter.model.js';
+import { IssueModel, type IssueDocument } from './issue.model.js';
+import { IssueHistoryModel, type IssueHistoryDocument } from './issueHistory.model.js';
+
+const SEVERITY_BASELINE: Record<IssueSeverity, number> = {
+  LOW: 25,
+  MEDIUM: 50,
+  HIGH: 75,
+  CRITICAL: 100,
+};
+
+function toPublicSummary(
+  doc: IssueDocument,
+  authorityMap: Map<string, AuthorityPublicSummary>,
+): PublicIssueSummary {
+  const authId = doc.authorityId ? doc.authorityId.toString() : null;
+  return {
+    id: doc._id.toString(),
+    publicId: doc.publicId,
+    title: doc.title,
+    description: doc.description,
+    category: doc.category,
+    severity: doc.severity,
+    status: doc.status,
+    location: {
+      type: 'Point',
+      coordinates: [doc.location?.coordinates[0] ?? 0, doc.location?.coordinates[1] ?? 0],
+    },
+    address: {
+      state: doc.address?.state ?? null,
+      district: doc.address?.district ?? null,
+      city: doc.address?.city ?? null,
+      locality: doc.address?.locality ?? null,
+      pincode: doc.address?.pincode ?? null,
+    },
+    images: doc.images.map((img) => ({
+      url: img.url,
+      thumbUrl: img.thumbUrl,
+    })),
+    routingStatus: doc.routingStatus,
+    authority: authId ? (authorityMap.get(authId) ?? null) : null,
+    departmentName: doc.departmentName ?? null,
+    reporter: {
+      displayName: doc.anonymousDisplay ? 'Anonymous' : doc.reporterFirstName,
+      isAnonymous: doc.anonymousDisplay,
+    },
+    affectedCount: doc.affectedCount,
+    priorityScore: doc.priorityScore,
+    slaDueAt: doc.slaDueAt ? doc.slaDueAt.toISOString() : null,
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+function toHistoryEntry(doc: IssueHistoryDocument): IssueHistoryEntry {
+  return {
+    id: doc._id.toString(),
+    from: doc.from ?? null,
+    to: doc.to,
+    actorRole: doc.actorRole,
+    remarks: doc.remarks ?? null,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+async function buildAuthorityMap(
+  docs: IssueDocument[],
+): Promise<Map<string, AuthorityPublicSummary>> {
+  const authIds = [
+    ...new Set(docs.map((d) => d.authorityId?.toString()).filter((v): v is string => Boolean(v))),
+  ];
+  const map = new Map<string, AuthorityPublicSummary>();
+  if (authIds.length === 0) return map;
+
+  const authorities = await AuthorityModel.find({
+    _id: { $in: authIds.map((id) => new mongoose.Types.ObjectId(id)) },
+  }).exec();
+  for (const auth of authorities) {
+    map.set(auth._id.toString(), toAuthorityPublicSummary(auth));
+  }
+  return map;
+}
+
+export async function createIssue(
+  actor: PolicyActor & { name: string },
+  input: CreateIssueInput,
+  ip: string,
+): Promise<PublicIssueDetail> {
+  if (!can(actor, 'issue:create')) {
+    throw forbidden('Please verify your email before reporting an issue');
+  }
+
+  for (const img of input.images) {
+    const segments = img.objectKey.split('/');
+    if (segments[0] !== 'issues' || segments[2] !== actor.id) {
+      throw forbidden('Image attachment does not belong to current user');
+    }
+  }
+
+  const [lng, lat] = input.coordinates;
+  const resolution = await resolveLocationAndAuthority({
+    lng,
+    lat,
+    category: input.category,
+  });
+
+  const activeAuthority =
+    resolution.routing.status === 'AUTHORITY_ACTIVE' ? resolution.routing.authority : null;
+  const slaDueAt = activeAuthority
+    ? new Date(Date.now() + activeAuthority.defaultSlaHours * 3600_000)
+    : null;
+
+  const severityBase = SEVERITY_BASELINE[input.severity];
+  const priorityScore = Math.round(0.4 * severityBase + 0.3 * 50 + 0.2 * 15);
+  const reporterFirstName = actor.name.trim().split(/\s+/)[0] || 'Citizen';
+  const publicId = await nextIssuePublicId();
+
+  const issue = await IssueModel.create({
+    publicId,
+    title: input.title,
+    description: input.description,
+    category: input.category,
+    severity: input.severity,
+    location: { type: 'Point', coordinates: [lng, lat] },
+    locationAccuracyM: input.locationAccuracyM ?? null,
+    locationSource: input.locationSource,
+    address: {
+      state: resolution.jurisdiction.state?.name ?? null,
+      district: resolution.jurisdiction.district?.name ?? null,
+      city: resolution.jurisdiction.city?.name ?? null,
+      locality: input.address.locality?.trim() || null,
+      pincode: input.address.pincode?.trim() || null,
+    },
+    geoUnitRefs: {
+      stateId: resolution.jurisdiction.state
+        ? new mongoose.Types.ObjectId(resolution.jurisdiction.state.id)
+        : null,
+      districtId: resolution.jurisdiction.district
+        ? new mongoose.Types.ObjectId(resolution.jurisdiction.district.id)
+        : null,
+      cityId: resolution.jurisdiction.city
+        ? new mongoose.Types.ObjectId(resolution.jurisdiction.city.id)
+        : null,
+      wardId: resolution.jurisdiction.ward
+        ? new mongoose.Types.ObjectId(resolution.jurisdiction.ward.id)
+        : null,
+    },
+    images: input.images.map((img) => ({
+      objectKey: img.objectKey,
+      url: img.url,
+      thumbUrl: img.thumbUrl,
+      exifPresent: img.exifPresent,
+      takenAt: img.takenAt ? new Date(img.takenAt) : null,
+    })),
+    status: 'SUBMITTED',
+    priorityScore,
+    priorityBreakdown: {
+      severity: severityBase,
+      impact: 50,
+      affected: 15,
+      time: 0,
+    },
+    affectedCount: 1,
+    reportedBy: new mongoose.Types.ObjectId(actor.id),
+    reporterFirstName,
+    anonymousDisplay: input.anonymousDisplay,
+    routingStatus: resolution.routing.status,
+    authorityId: activeAuthority ? new mongoose.Types.ObjectId(activeAuthority.id) : null,
+    departmentId: resolution.routing.department
+      ? new mongoose.Types.ObjectId(resolution.routing.department.id)
+      : null,
+    departmentName: resolution.routing.department?.name ?? null,
+    slaDueAt,
+    visibility: 'PUBLIC',
+  });
+
+  const historyRow = await IssueHistoryModel.create({
+    issueId: issue._id,
+    actorId: new mongoose.Types.ObjectId(actor.id),
+    actorRole: actor.role,
+    from: null,
+    to: 'SUBMITTED',
+    remarks: activeAuthority
+      ? `Submitted and routed to ${activeAuthority.name}`
+      : 'Submitted as public report (no local authority onboarded yet)',
+  });
+
+  await recordAuditEvent({
+    actorId: actor.id,
+    action: 'ISSUE_CREATED',
+    targetType: 'Issue',
+    targetId: issue._id.toString(),
+    after: {
+      publicId: issue.publicId,
+      category: issue.category,
+      routingStatus: issue.routingStatus,
+    },
+    ipHash: hashSha256(ip),
+  });
+
+  const authMap = new Map<string, AuthorityPublicSummary>();
+  if (activeAuthority) {
+    authMap.set(activeAuthority.id, activeAuthority);
+  }
+
+  return {
+    ...toPublicSummary(issue, authMap),
+    locationSource: issue.locationSource,
+    locationAccuracyM: issue.locationAccuracyM ?? null,
+    history: [toHistoryEntry(historyRow)],
+  };
+}
+
+export async function listPublicIssues(query: ListIssuesQuery) {
+  const filter: Record<string, unknown> = { visibility: 'PUBLIC' };
+  if (query.state) filter['address.state'] = query.state;
+  if (query.district) filter['address.district'] = query.district;
+  if (query.city) filter['address.city'] = query.city;
+  if (query.category) filter.category = query.category;
+  if (query.status) filter.status = query.status;
+  if (query.severity) filter.severity = query.severity;
+  if (query.q && query.q.trim().length > 0) {
+    const escaped = query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.$or = [
+      { title: { $regex: escaped, $options: 'i' } },
+      { description: { $regex: escaped, $options: 'i' } },
+      { publicId: { $regex: escaped, $options: 'i' } },
+    ];
+  }
+
+  const sortMap: Record<ListIssuesQuery['sort'], Record<string, 1 | -1>> = {
+    newest: { createdAt: -1 },
+    priority: { priorityScore: -1, createdAt: -1 },
+    upvotes: { affectedCount: -1, createdAt: -1 },
+  };
+
+  const skip = (query.page - 1) * query.limit;
+  const [docs, total] = await Promise.all([
+    IssueModel.find(filter).sort(sortMap[query.sort]).skip(skip).limit(query.limit).exec(),
+    IssueModel.countDocuments(filter).exec(),
+  ]);
+
+  const authMap = await buildAuthorityMap(docs);
+
+  return {
+    items: docs.map((doc) => toPublicSummary(doc, authMap)),
+    page: query.page,
+    limit: query.limit,
+    total,
+  };
+}
+
+export async function getIssueByIdOrPublicId(
+  idOrPublicId: string,
+  viewer?: PolicyActor | null,
+): Promise<PublicIssueDetail> {
+  const isObjectId = mongoose.Types.ObjectId.isValid(idOrPublicId);
+  const query = isObjectId ? { _id: idOrPublicId } : { publicId: idOrPublicId.toUpperCase() };
+  const doc = await IssueModel.findOne(query).exec();
+  if (!doc) {
+    throw notFound('Issue not found');
+  }
+
+  if (doc.visibility !== 'PUBLIC') {
+    const isOwner = Boolean(viewer && doc.reportedBy.toString() === viewer.id);
+    const isPrivileged = Boolean(viewer && can(viewer, 'moderation:queue_read'));
+    if (!isOwner && !isPrivileged) {
+      throw notFound('Issue not found');
+    }
+  }
+
+  const [authMap, historyDocs] = await Promise.all([
+    buildAuthorityMap([doc]),
+    IssueHistoryModel.find({ issueId: doc._id }).sort({ createdAt: 1 }).exec(),
+  ]);
+
+  return {
+    ...toPublicSummary(doc, authMap),
+    locationSource: doc.locationSource,
+    locationAccuracyM: doc.locationAccuracyM ?? null,
+    history: historyDocs.map(toHistoryEntry),
+  };
+}
+
+export async function listUserIssues(userId: string, page: number, limit: number) {
+  const skip = (page - 1) * limit;
+  const filter = { reportedBy: new mongoose.Types.ObjectId(userId) };
+  const [docs, total] = await Promise.all([
+    IssueModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).exec(),
+    IssueModel.countDocuments(filter).exec(),
+  ]);
+  const authMap = await buildAuthorityMap(docs);
+
+  return {
+    items: docs.map((doc) => toPublicSummary(doc, authMap)),
+    page,
+    limit,
+    total,
+  };
+}

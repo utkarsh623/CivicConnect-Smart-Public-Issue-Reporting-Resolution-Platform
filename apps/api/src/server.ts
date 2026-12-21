@@ -6,6 +6,10 @@ import { createLogger } from './lib/logger.js';
 import { createSmtpMailer } from './lib/mailer.js';
 import { connectMongo, disconnectMongo, pingMongo } from './lib/mongo.js';
 import { connectRedis, createRedisClient, disconnectRedis, pingRedis } from './lib/redis.js';
+import {
+  createMemoryStorageAdapter,
+  createS3StorageAdapter,
+} from './modules/uploads/storage.adapter.js';
 
 const env = loadEnv();
 const logger = createLogger(env.LOG_LEVEL);
@@ -16,12 +20,26 @@ const mailer = createSmtpMailer({
   from: env.EMAIL_FROM,
 });
 
+const storage =
+  env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY && env.S3_PUBLIC_BASE_URL
+    ? createS3StorageAdapter({
+        endpoint: env.S3_ENDPOINT,
+        region: env.S3_REGION,
+        bucket: env.S3_BUCKET,
+        accessKeyId: env.S3_ACCESS_KEY_ID,
+        secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+        publicBaseUrl: env.S3_PUBLIC_BASE_URL,
+        forcePathStyle: env.S3_FORCE_PATH_STYLE ?? Boolean(env.S3_ENDPOINT),
+      })
+    : createMemoryStorageAdapter(env.CSRF_SECRET);
+
 const app = createApp({
   nodeEnv: env.NODE_ENV,
   corsOrigins: env.CORS_ORIGINS,
   trustProxy: env.TRUST_PROXY,
   logger,
   mailer,
+  storage,
   redisClient,
   authConfig: {
     jwtAccessSecret: env.JWT_ACCESS_SECRET,

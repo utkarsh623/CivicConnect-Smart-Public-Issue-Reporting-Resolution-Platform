@@ -1,0 +1,103 @@
+import mongoose, { Schema, type HydratedDocument, type InferSchemaType } from 'mongoose';
+import {
+  ISSUE_CATEGORIES,
+  ISSUE_SEVERITIES,
+  ISSUE_STATUSES,
+  ISSUE_VISIBILITIES,
+  LOCATION_SOURCES,
+  ROUTING_STATUSES,
+} from '@civicconnect/shared';
+
+const issueImageSchema = new Schema(
+  {
+    objectKey: { type: String, required: true },
+    url: { type: String, required: true },
+    thumbUrl: { type: String, required: true },
+    exifPresent: { type: Boolean, default: false, required: true },
+    takenAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
+const issueSchema = new Schema(
+  {
+    publicId: { type: String, required: true, unique: true },
+    title: { type: String, required: true, trim: true, maxlength: 140 },
+    description: { type: String, required: true, trim: true, maxlength: 3000 },
+    category: { type: String, enum: ISSUE_CATEGORIES, required: true },
+    severity: { type: String, enum: ISSUE_SEVERITIES, default: 'MEDIUM', required: true },
+    location: {
+      type: {
+        type: String,
+        enum: ['Point'],
+        required: true,
+      },
+      coordinates: {
+        type: [Number],
+        required: true,
+      },
+    },
+    locationAccuracyM: { type: Number, default: null },
+    locationSource: { type: String, enum: LOCATION_SOURCES, required: true },
+    address: {
+      state: { type: String, default: null },
+      district: { type: String, default: null },
+      city: { type: String, default: null },
+      locality: { type: String, default: null },
+      pincode: { type: String, default: null },
+    },
+    geoUnitRefs: {
+      stateId: { type: Schema.Types.ObjectId, ref: 'GeoUnit', default: null },
+      districtId: { type: Schema.Types.ObjectId, ref: 'GeoUnit', default: null },
+      cityId: { type: Schema.Types.ObjectId, ref: 'GeoUnit', default: null },
+      wardId: { type: Schema.Types.ObjectId, ref: 'GeoUnit', default: null },
+    },
+    images: { type: [issueImageSchema], default: [] },
+    status: { type: String, enum: ISSUE_STATUSES, default: 'SUBMITTED', required: true },
+    priorityScore: { type: Number, default: 50, required: true },
+    priorityBreakdown: {
+      severity: { type: Number, default: 50 },
+      impact: { type: Number, default: 50 },
+      affected: { type: Number, default: 15 },
+      time: { type: Number, default: 0 },
+    },
+    affectedCount: { type: Number, default: 1, required: true },
+    duplicateOf: { type: Schema.Types.ObjectId, ref: 'Issue', default: null },
+    clusterId: { type: String, default: null },
+    reportedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    reporterFirstName: { type: String, required: true, trim: true },
+    anonymousDisplay: { type: Boolean, default: false, required: true },
+    routingStatus: { type: String, enum: ROUTING_STATUSES, required: true },
+    authorityId: { type: Schema.Types.ObjectId, ref: 'Authority', default: null },
+    departmentId: { type: Schema.Types.ObjectId, ref: 'Department', default: null },
+    departmentName: { type: String, default: null },
+    slaDueAt: { type: Date, default: null },
+    resolvedAt: { type: Date, default: null },
+    closedAt: { type: Date, default: null },
+    reopenCount: { type: Number, default: 0, required: true },
+    visibility: {
+      type: String,
+      enum: ISSUE_VISIBILITIES,
+      default: 'PUBLIC',
+      required: true,
+    },
+  },
+  {
+    timestamps: true,
+    strict: true,
+  },
+);
+
+issueSchema.index({ location: '2dsphere' });
+issueSchema.index({ visibility: 1, status: 1, category: 1, createdAt: -1 });
+issueSchema.index({ authorityId: 1, status: 1, priorityScore: -1 });
+issueSchema.index({ reportedBy: 1, createdAt: -1 });
+issueSchema.index({ 'address.state': 1, 'address.district': 1, 'address.city': 1 });
+issueSchema.index({ title: 'text', description: 'text' });
+
+export type IssueFields = InferSchemaType<typeof issueSchema>;
+export type IssueDocument = HydratedDocument<IssueFields>;
+
+export const IssueModel =
+  (mongoose.models.Issue as mongoose.Model<IssueFields> | undefined) ??
+  mongoose.model<IssueFields>('Issue', issueSchema);
