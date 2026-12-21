@@ -12,12 +12,17 @@
 
 ## Decision
 
-1. **Hosting Option:** Adopt **Option A (Managed/Low-Ops)** for MVP and staging (CDN static web + long-running container API host such as Fly.io or always-on Render/Railway tier + MongoDB Atlas + managed Redis), while maintaining production Dockerfiles + `infra/caddy/Caddyfile` so migrating to **Option B (Single India/SG VPS)** at launch remains a configuration change.
+1. **Hosting Platform (Confirmed):** Use **Render** (Option A, Managed/Low-Ops) paired with **MongoDB Atlas** (already set up by developer) and managed Redis (or Render Key Value / Upstash) in staging/production:
+   - `apps/web` deploys as a **Render Static Site** (free on Hobby plan, global CDN, SPA rewrite to `/index.html`).
+   - `apps/api` deploys as a **Render Web Service** (Docker / `infra/docker/api.Dockerfile`, supports persistent WebSockets for Socket.IO).
+   - **Free vs Launch Tier:** Render's Hobby free Web Service spins down after 15 minutes of inactivity (~30–60 s cold start) and includes 5 GB/mo outbound bandwidth; acceptable for Phase 1–9 staging, while public launch (Phase 10–11) requires upgrading `api` to **Starter ($7/mo, always-on)** so WebSockets and BullMQ/cron jobs stay active.
+   - Maintain `infra/caddy/Caddyfile` + Dockerfiles so migrating to a single India/SG VPS (Option B) remains possible later.
 2. **Domain & Cookie Topology:**
-   - **Local dev:** Vite proxies `/api/*` and `/health` to `api:4000` on the same origin.
-   - **Staging/Production:** Serve web and `/api/*` under **one parent domain** (e.g., `civicconnect.in` via Caddy/CDN reverse proxy, or `app.<domain>` + `api.<domain>` with parent-domain cookies) plus explicit CSRF protection for state-changing cookie requests.
+   - **Local dev:** Vite proxies `/api/*`, `/socket.io/*`, and `/health` to `api:4000` on `localhost` (`civicconnect.example.in` used only as a doc/config placeholder until a real domain is purchased in Phase 10).
+   - **Staging/Production:** Because `*.onrender.com` is on the Public Suffix List (preventing shared parent-domain cookies across `web.onrender.com` and `api.onrender.com`), use **either** one custom `.in` / `.org.in` parent domain (Render Hobby includes 2 free custom domains + TLS: `app.<domain>` + `api.<domain>` with parent-domain cookies + CSRF, or Cloudflare/Caddy routing `/api/*` and `/socket.io/*` on the same origin) **or** temporarily run staging API + static bundle from one Render origin until the custom domain is attached.
 
 ## Consequences
 
-- Avoids `SameSite=None` cross-origin cookie headaches in browsers.
-- Keeps infrastructure interchangeable between managed PaaS and a single Docker Compose VPS.
+- Avoids `SameSite=None` cross-site cookie failures between Render Static Site and Render Web Service.
+- MongoDB Atlas handles production/staging DB + backups; local Docker Compose `mongo:8.0` keeps offline development independent.
+- Starter ($7/mo) budget noted explicitly for Phase 10 public launch.
