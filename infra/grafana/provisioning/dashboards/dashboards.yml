@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: CivicConnect Dashboards
+    orgId: 1
+    folder: CivicConnect
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

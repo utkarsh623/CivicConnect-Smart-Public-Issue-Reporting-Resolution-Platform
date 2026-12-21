@@ -1,0 +1,18 @@
+# Static SPA Caddyfile used inside web.Dockerfile production container
+:8080 {
+  encode zstd gzip
+
+  handle /healthz {
+    respond "ok" 200
+  }
+
+  root * /srv/web
+  try_files {path} /index.html
+  file_server
+
+  header {
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+  }
+}
