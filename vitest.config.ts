@@ -13,7 +13,7 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       include: ['apps/*/src/**/*.{ts,tsx}', 'packages/*/src/**/*.ts'],
-      exclude: ['**/*.test.{ts,tsx}', '**/main.tsx', '**/server.ts'],
+      exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts', '**/main.tsx', '**/server.ts', '**/locales/**'],
       thresholds: {
         lines: 70,
         functions: 70,
