@@ -1,6 +1,6 @@
 # CivicConnect Database Design
 
-> Status: **Phase 8 — Upvotes, Scoring Config & Analytics Indexes**
+> Status: **Phase 9 — Abuse Reports & Complete Core Schema**
 
 ## Planned Engines
 
@@ -26,6 +26,6 @@
 - `scoringconfigs`: singleton `key: 'scoring'` document storing admin-editable priority weights, severity/category impact scores, SLA fallbacks, and duplicate radii/thresholds.
 - `issues` additions: `clusterSize`, `possibleDuplicates[]`, `priorityBreakdown.score`, plus analytics indexes `{ visibility: 1, createdAt: -1, status: 1 }`, `{ 'address.state': 1, createdAt: -1 }`, `{ authorityId: 1, createdAt: -1 }`, and `{ category: 1, createdAt: -1 }` (verified via `explain('executionStats')` using `IXSCAN`).
 
-## Planned Collections (Phase 9)
+## Added Collection (Phase 9)
 
-- `reports` (content/abuse moderation flags).
+- `abusereports`: moderation flag records (`targetType`: `ISSUE` | `COMMENT`, `targetId`, `issuePublicId`, `targetSummary`, `targetAuthorId`, `reporterId`, `reason`, `details`, `status`, `decidedBy`, `decidedByRole`, `decisionNote`, `decidedAt`), indexed `{ status: 1, createdAt: -1 }` and `{ targetType: 1, targetId: 1, reporterId: 1 }`.

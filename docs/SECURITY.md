@@ -1,50 +1,45 @@
-# CivicConnect Security Architecture & Threat Model
+# CivicConnect Security Architecture, STRIDE Threat Model & OWASP Mapping
 
-> Status: **Phases 0–8 Controls Active** — final STRIDE threat model and OWASP Top 10 mapping completed in Phase 9.
+> Status: **Phase 9 — Hardening Complete** (pre-launch pen-test & legal/compliance sign-off remain in Phases 10–11).
 
-## Baseline Controls Active in Phase 0
+## Security Controls Active Across Phases 0–9
 
-- `.gitignore` excludes `.env`, `.env.*`, `node_modules/`, `dist/`, and `coverage/`.
-- CI enforces formatting, ESLint (`boundaries` + strict TS), typechecking, coverage tests, CodeQL static analysis, PR dependency review, and Gitleaks secret scanning.
-- Dockerfiles use multi-stage builds, pinned base image tags, and run the API as non-root user `node`.
-- `X-Powered-By` disabled on Express; static Caddy config enforces `nosniff`, `DENY` framing, and strict referrer policy.
+- **Secrets & Supply Chain:** `.gitignore` excludes `.env*` (except `.env.example`), CI enforces CodeQL, Gitleaks secret scanning, PR dependency review, lockfile `npm ci`, non-root multi-stage Dockerfiles (`node`), and `X-Powered-By` disabled.
+- **HTTP Headers & Disclosure:** Tuned Helmet CSP (`default-src 'self'`, `script-src 'self' https://challenges.cloudflare.com`, `connect-src` allowlisting `ws:`, `wss:`, `https://tiles.openfreemap.org`, and Turnstile, `object-src 'none'`, `frame-ancestors 'none'`, `crossOriginResourcePolicy: cross-origin`), production HSTS (`maxAge: 31536000; includeSubDomains`), and RFC 9116 `/.well-known/security.txt` (both API and static web copy).
+- **Passwords & Sessions:** Argon2id (`memoryCost: 19456`, `timeCost: 2`, `parallelism: 1`), 10-char letter+digit minimum, 5-failure lockout (`423 ACCOUNT_LOCKED`), `HttpOnly` `SameSite=Lax` (`Secure` in prod) short-lived access JWT (`15m`) + rotating DB-backed refresh tokens (`30d`) with reuse family revocation (`REFRESH_REUSE_DETECTED`).
+- **CSRF & Input Sanitization:** HMAC double-submit `cc_csrf` cookie + `X-CSRF-Token` header (`timingSafeEqual`) on every unsafe `/api/v1` route; Zod validation on every body/query/param; recursive `$`/`.` Mongo operator key stripping.
+- **Central RBAC & IDOR Defense:** Shared `can(actor, action, resource)` policy verified across all 6 roles (`CITIZEN`, `DEPARTMENT_STAFF`, `DEPARTMENT_MANAGER`, `STATE_ADMIN`, `MODERATOR`, `SUPER_ADMIN`); owner-only checks on session revocation, notifications, and reopen; authority/state scoping on queues, transitions, and analytics.
+- **Media & Privacy Pipeline:** Signed direct PUT uploads, `issues/<year>/<userId>/...` key ownership checks, raw magic-byte sniffing, `sharp` re-encoding removing EXIF/GPS metadata, and sanitized public projections (first name or `"Anonymous"` only).
+- **Workflow, Realtime & CSV Integrity:** Shared data-driven state machine (`409 INVALID_STATUS_TRANSITION`, proof photo requirement on `RESOLVED`, archived proof history on reopen), `INTERNAL` comment isolation, Socket.IO `cc_access` cookie JWT handshake with server-assigned rooms only, HTML-escaped email templates, and formula-injection-neutralized CSV exports (`'`, RFC 4180, `X-Content-Type-Options: nosniff`).
+- **Abuse & Moderation Controls:** Per-user daily report quota, per-user minute upvote limiter, per-IP upload/auth limiters (RedisStore when Redis is ready), optional privacy-friendly Turnstile CAPTCHA middleware (`CAPTCHA_PROVIDER=none|turnstile` returning `400 CAPTCHA_FAILED`), user abuse reporting (`POST /api/v1/reports` with duplicate pending guard), and audited moderator actions (`DISMISS`, `HIDE_CONTENT`, `RESTORE_CONTENT`, `SUSPEND_USER` revoking active refresh sessions).
 
-## Controls Implemented in Phase 2
+## STRIDE Threat Model (Top Risks & Mitigations)
 
-- **Password hashing:** Argon2id (`@node-rs/argon2`, `memoryCost: 19456`, `timeCost: 2`, `parallelism: 1`), minimum 10 chars with letter+digit requirement, `passwordHash` excluded from queries by default (`select: false`).
-- **Sessions & Rotation:** `HttpOnly`, `SameSite=Lax` (`Secure` in production) access (`15m`) + rotating refresh cookies (`30d`). Replaying a revoked refresh token immediately revokes the entire token family and writes `REFRESH_REUSE_DETECTED` to `auditlogs`.
-- **CSRF Protection:** HMAC-signed `cc_csrf` double-submit cookie + `X-CSRF-Token` verification (`timingSafeEqual`) on every unsafe `/api/v1` request.
-- **Brute-force & Abuse Defense:** 5-failure account lockout (15 min `423 ACCOUNT_LOCKED`), `express-rate-limit` (with RedisStore when Redis is ready), and recursive `$`/`.` Mongo operator key stripping.
-- **Central RBAC & IDOR Defense:** Shared `can(actor, action, resource)` policy enforced across every protected route and verified by the 6-role × 8-route integration matrix + IDOR session revocation test.
+| Category                   | Threat                                                                                                | Mitigation                                                                                                                                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Spoofing**               | Forged JWT, stolen session cookie, or fake WebSocket client                                           | `jose` HS256 secret ≥32 chars, `HttpOnly`/`Secure` cookies, rotating refresh token family revocation, Socket.IO handshake verifies `cc_access` cookie & active user status.                            |
+| **Tampering**              | Illegal issue status jump, Mongo operator injection, CSV formula payload, or spoofed MIME upload      | Data-driven state machine (`409`), recursive `$`/`.` sanitizer + Zod strict parsing, magic-byte inspection + `sharp` transcoding, CSV formula prefix neutralization.                                   |
+| **Repudiation**            | Staff denying resolution change, moderator denying content removal, or admin denying role/config edit | Append-only `IssueHistory` (with `ipHash`, `uaHash`, archived proof photos) and `AuditLog` entries for role changes, scoring config updates, and moderation decisions.                                 |
+| **Information Disclosure** | Leaking reporter email/phone, EXIF GPS tags, `INTERNAL` notes, or cross-authority analytics           | Explicit public projections, `sharp` transcoding without `.withMetadata()`, `can('issue:read_internal_notes')` filter, authority/state scoping on `/staff/*` and `/admin/analytics/*`, Pino redaction. |
+| **Denial of Service**      | Spam reporting, bot signups, massive bbox queries, or unbounded list responses                        | `express-rate-limit` per IP & user, Turnstile CAPTCHA hook, `limit <= 50` on lists & `<= 500` on map points, server-side grid clustering, body limit `100kb`.                                          |
+| **Elevation of Privilege** | Citizen mutating status/config, moderator suspending self, cross-authority reassignment               | Central `can()` policy returning `403`, `SELF_SUSPEND_FORBIDDEN` check, `SUPER_ADMIN` gate on `/admin/config/scoring` & `/admin/users`, 6-role RBAC integration matrix tests.                          |
 
-## Controls Implemented in Phase 4 (Media & Reporting)
+## OWASP Top 10 Mapping
 
-- **Email Verification Gate:** Unverified accounts cannot sign uploads or submit issues (`can(user, 'issue:create')` returns `403`).
-- **Signed Direct Uploads & Prefix Ownership:** Presigned S3/R2 PUT URLs (or HMAC query-signed local PUT endpoint) upload directly without buffering multipart streams through core JSON handlers; `/uploads/verify` enforces `issues/<year>/<userId>/...` prefix ownership before touching any stored object.
-- **Magic-Byte Inspection & EXIF Removal:** `/uploads/verify` checks actual binary headers (`FF D8 FF`, `89 50 4E 47`, `RIFF....WEBP`), rejects spoofed files while deleting the raw upload immediately, auto-orients and re-encodes via `sharp` to `1600px` and `400px` WebP **without** `.withMetadata()` so camera make/model and GPS EXIF tags are stripped before public URLs are issued.
-- **Public Privacy Projection:** Public issue APIs omit reporter emails, phone numbers, raw `reportedBy` IDs, and internal storage `objectKey` values, exposing only first name or `"Anonymous"`.
-- **Abuse Rate Limits:** `issueCreateLimiter` enforces per-user daily quotas (`user:<id>`); `uploadLimiter` throttles upload signing/verification by IP.
+| OWASP Category                         | CivicConnect Control & Verification                                                                                                                  |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A01 Broken Access Control              | Central `can()` policy, IDOR tests (sessions, notifications, upload keys), authority/state scoping, moderation RBAC (`moderation.test.ts`).          |
+| A02 Cryptographic Failures             | Argon2id password hashing, SHA-256 token/IP hashing, HMAC double-submit CSRF, `Secure` cookies & HSTS in production.                                 |
+| A03 Injection                          | Zod schemas, recursive `$`/`.` operator stripping, DOM-only MapLibre popups (no `innerHTML`), HTML-escaped emails, CSV formula neutralization.       |
+| A04 Insecure Design                    | Independent platform & 112 notices, non-destructive duplicate detection, human-confirmed merges, explicit state machine.                             |
+| A05 Security Misconfiguration          | Startup Zod env validation, tuned Helmet CSP, disabled `X-Powered-By`, multi-stage non-root Dockerfiles.                                             |
+| A06 Vulnerable Components              | Automated `npm audit`, Dependabot, PR dependency review, lockfile `npm ci` (see triage below).                                                       |
+| A07 Identification & Auth Failures     | Lockout after 5 failed logins, rotating refresh tokens with reuse detection, single-use email verification/reset tokens, optional Turnstile CAPTCHA. |
+| A08 Software & Data Integrity Failures | `npm ci`, Conventional Commits, Husky/lint-staged, CodeQL, signed upload object-key prefix validation.                                               |
+| A09 Security Logging & Monitoring      | Pino JSON stdout logs with correlation IDs & PII redaction, `AuditLog` for sensitive ops, Prometheus/Grafana/Sentry wired in Phase 10.               |
+| A10 SSRF                               | No user-supplied outbound fetch URLs; Turnstile verification hits a fixed Cloudflare endpoint; S3 endpoints configured solely via server env.        |
 
-## Controls Implemented in Phase 6 (Workflow & Authority Tools)
+## Dependency Audit Triage (Phase 9)
 
-- **Data-Driven State Machine Enforcement:** Every `(from, to)` transition is checked against `STATUS_TRANSITION_RULES` (`9×9×6` role matrix unit-tested). Invalid jumps return `409 INVALID_STATUS_TRANSITION`; unauthorized role or cross-authority/cross-state actions return `403`.
-- **Proof & Accountability Integrity:** `IN_PROGRESS → RESOLVED` requires ≥1 verified EXIF-stripped photo owned by the acting user (`403` on key hijack, `400` if missing). Citizen reopens are limited to 1 within 14 days and preserve prior proof URLs inside append-only `IssueHistory.meta.archivedResolutionImages`.
-- **Internal Note Isolation:** `GET /api/v1/issues/:id/comments` omits `INTERNAL` comments unless `can(viewer, 'issue:read_internal_notes', resource)` passes; citizens attempting `POST` with `kind: 'INTERNAL'` receive `403`.
-- **Audit Hashing:** Every status change and assignment writes an `AuditLog` event and `IssueHistory` entry carrying SHA-256 hashed IP and User-Agent values.
-
-## Controls Implemented in Phase 7 (Realtime, Email & Jobs)
-
-- **Socket.IO Handshake & Room Security:** Authenticates every WebSocket connection via the `cc_access` HttpOnly JWT cookie inside `io.use(...)`; rejects unauthenticated/inactive handshakes (`UNAUTHORIZED`). Room membership (`user:`, `authority:`, `state:`, `role:`) is assigned exclusively server-side — client-sent room names are ignored.
-- **Notification IDOR Protection:** `PATCH /api/v1/notifications/:id/read` verifies `doc.userId === req.authUser.id` (`403` otherwise).
-- **Safe Email Rendering:** `renderNotificationEmail` HTML-escapes all dynamic text fields, appends the honest independent-platform/112 disclosure and preference notice, and retries transient failures with exponential backoff.
-
-## Controls Implemented in Phase 8 (Smart Features & Analytics)
-
-- **Upvote Abuse & Integrity:** Per-user minute rate limit (`upvoteLimiter`), email-verified gate (`issue:upvote`), and unique compound MongoDB index `{ issueId: 1, userId: 1 }`.
-- **Non-Destructive Duplicate Handling:** Automated duplicate detection never drops or auto-merges reports; human confirmation transitions via the state machine and merges distinct upvotes atomically.
-- **Analytics Scope Isolation:** `DEPARTMENT_MANAGER` is locked to `actor.authorityId`, `STATE_ADMIN` to `actor.state`, and citizens/staff receive `403`. Scoring config updates require `SUPER_ADMIN` and write `SCORING_CONFIG_UPDATED` audit logs.
-- **CSV Formula-Injection Defense:** `/api/v1/admin/analytics/export.csv` neutralizes cells beginning with `=`, `+`, `-`, `@`, `\t`, or `\r`, strips reporter PII, and sets `X-Content-Type-Options: nosniff`.
-
-## Planned Controls (Phase 9)
-
-- Redis-backed distributed rate limits, Helmet CSP for external tile/storage hosts, PII log redaction, CAPTCHA, and moderation queue.
+- **Production dependencies (`npm audit --omit=dev`):** **0 vulnerabilities** across `268` packages.
+- **Dev/build-only dependencies (`npm audit`):** `4` moderate transitive advisories confined strictly to the Vite build-time PWA plugin (`vite-plugin-pwa` → `workbox-build` → `glob` / `minimatch`), which are never shipped to the API runtime or client bundle. Left unforced because `npm audit fix --force` proposes a breaking major downgrade; revisit on next `vite-plugin-pwa` upstream release.

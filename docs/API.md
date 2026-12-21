@@ -1,6 +1,6 @@
 # CivicConnect API Specification
 
-> Status: **Phase 8 — Smart Features, Hotspots, Analytics & CSV Export**
+> Status: **Phase 9 — Hardening, Moderation Queue, CSP & CAPTCHA**
 
 ## System & Probe Endpoints
 
@@ -9,6 +9,7 @@
 | `GET`  | `/health`, `/api/v1/health` | Public | Liveness probe (`200`)                                |
 | `GET`  | `/ready`, `/api/v1/ready`   | Public | Readiness probe (`200` if Mongo+Redis up, else `503`) |
 | `GET`  | `/api/v1/meta`              | Public | App name, tagline, independent disclosure, 112 notice |
+| `GET`  | `/.well-known/security.txt` | Public | RFC 9116 vulnerability disclosure policy & languages  |
 
 ## Authentication & Sessions (`/api/v1/auth/*`)
 
@@ -114,3 +115,11 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `GET`    | `/api/v1/admin/analytics/export.csv` | Manager / State / Super Admin         | Sanitized RFC 4180 CSV export with formula-injection neutralization (no reporter PII)                              |
 | `GET`    | `/api/v1/admin/config/scoring`       | `SUPER_ADMIN`                         | Fetches active priority/SLA/duplicate scoring configuration                                                        |
 | `PATCH`  | `/api/v1/admin/config/scoring`       | `SUPER_ADMIN` + CSRF                  | Updates scoring weights/thresholds (validated sum = 1.0, audited via `AuditLog`)                                   |
+
+## Content Moderation & Abuse Flags (`/api/v1/reports`, `/api/v1/moderation/*`)
+
+| Method | Path                              | Auth                        | Purpose                                                                                                         |
+| ------ | --------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/api/v1/reports`                 | Authenticated + CSRF        | Flags an `ISSUE` or `COMMENT` for abuse (`409` on duplicate pending flag by same user; audited)                 |
+| `GET`  | `/api/v1/moderation/queue`        | `MODERATOR` / `SUPER_ADMIN` | Paginated abuse report queue (`?status=PENDING`, etc.)                                                          |
+| `POST` | `/api/v1/moderation/:id/decision` | `MODERATOR` / `SUPER_ADMIN` | `DISMISS`, `HIDE_CONTENT` (hides issue / removes comment), `RESTORE_CONTENT`, `SUSPEND_USER` (revokes sessions) |
