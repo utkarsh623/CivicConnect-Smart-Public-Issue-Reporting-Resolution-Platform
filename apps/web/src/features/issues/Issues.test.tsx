@@ -84,6 +84,17 @@ const SAMPLE_DETAIL: PublicIssueDetail = {
       createdAt: new Date().toISOString(),
     },
   ],
+  resolutionImages: [],
+  assignedTo: null,
+  assignedToName: null,
+  rejectionReasonCode: null,
+  duplicateOfId: null,
+  resolvedAt: null,
+  closedAt: null,
+  reopenCount: 0,
+  canConfirm: false,
+  canReopen: false,
+  allowedTransitions: [],
 };
 
 function renderAt(route: string) {

@@ -1,6 +1,6 @@
 # CivicConnect Security Architecture & Threat Model
 
-> Status: **Phases 0–4 Controls Active** — final STRIDE threat model and OWASP Top 10 mapping completed in Phase 9.
+> Status: **Phases 0–6 Controls Active** — final STRIDE threat model and OWASP Top 10 mapping completed in Phase 9.
 
 ## Baseline Controls Active in Phase 0
 
@@ -25,6 +25,13 @@
 - **Public Privacy Projection:** Public issue APIs omit reporter emails, phone numbers, raw `reportedBy` IDs, and internal storage `objectKey` values, exposing only first name or `"Anonymous"`.
 - **Abuse Rate Limits:** `issueCreateLimiter` enforces per-user daily quotas (`user:<id>`); `uploadLimiter` throttles upload signing/verification by IP.
 
-## Planned Controls (Phases 5–9)
+## Controls Implemented in Phase 6 (Workflow & Authority Tools)
+
+- **Data-Driven State Machine Enforcement:** Every `(from, to)` transition is checked against `STATUS_TRANSITION_RULES` (`9×9×6` role matrix unit-tested). Invalid jumps return `409 INVALID_STATUS_TRANSITION`; unauthorized role or cross-authority/cross-state actions return `403`.
+- **Proof & Accountability Integrity:** `IN_PROGRESS → RESOLVED` requires ≥1 verified EXIF-stripped photo owned by the acting user (`403` on key hijack, `400` if missing). Citizen reopens are limited to 1 within 14 days and preserve prior proof URLs inside append-only `IssueHistory.meta.archivedResolutionImages`.
+- **Internal Note Isolation:** `GET /api/v1/issues/:id/comments` omits `INTERNAL` comments unless `can(viewer, 'issue:read_internal_notes', resource)` passes; citizens attempting `POST` with `kind: 'INTERNAL'` receive `403`.
+- **Audit Hashing:** Every status change and assignment writes an `AuditLog` event and `IssueHistory` entry carrying SHA-256 hashed IP and User-Agent values.
+
+## Planned Controls (Phases 7–9)
 
 - Redis-backed distributed rate limits, Helmet CSP for external tile/storage hosts, PII log redaction, CAPTCHA, and moderation queue.

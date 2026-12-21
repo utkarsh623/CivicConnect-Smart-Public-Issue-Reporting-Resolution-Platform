@@ -4,7 +4,7 @@ import {
   issueCategorySchema,
   issueSeveritySchema,
 } from '../constants/categories.js';
-import { issueStatusSchema } from '../constants/issueStatus.js';
+import { issueStatusSchema, rejectionReasonCodeSchema } from '../constants/issueStatus.js';
 import type { roleSchema } from '../constants/roles.js';
 import {
   lngLatTupleSchema,
@@ -200,10 +200,115 @@ export interface IssueHistoryEntry {
   createdAt: string;
 }
 
+export interface AllowedTransitionSummary {
+  to: z.infer<typeof issueStatusSchema>;
+  requiresRemarks: boolean;
+  requiresResolutionPhoto: boolean;
+  requiresMasterIssueId: boolean;
+}
+
 export interface PublicIssueDetail extends PublicIssueSummary {
   locationSource: LocationSource;
   locationAccuracyM: number | null;
   history: IssueHistoryEntry[];
+  resolutionImages: {
+    url: string;
+    thumbUrl: string;
+  }[];
+  assignedTo: string | null;
+  assignedToName: string | null;
+  rejectionReasonCode: z.infer<typeof rejectionReasonCodeSchema> | null;
+  duplicateOfId: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
+  reopenCount: number;
+  canConfirm: boolean;
+  canReopen: boolean;
+  allowedTransitions: AllowedTransitionSummary[];
+}
+
+export const COMMENT_KINDS = ['PUBLIC', 'INTERNAL'] as const;
+export const commentKindSchema = z.enum(COMMENT_KINDS);
+export type CommentKind = z.infer<typeof commentKindSchema>;
+
+export const transitionIssueStatusSchema = z.object({
+  to: issueStatusSchema,
+  remarks: z.string().trim().max(500).optional(),
+  rejectionReasonCode: rejectionReasonCodeSchema.optional(),
+  masterIssueId: z.string().trim().min(3).max(64).optional(),
+  resolutionImages: z.array(issueImageRefSchema).max(MAX_IMAGES_PER_ISSUE).default([]),
+  authorityId: z.string().trim().min(1).max(64).optional(),
+  departmentId: z.string().trim().min(1).max(64).optional(),
+  assignedTo: z.string().trim().min(1).max(64).optional(),
+});
+export type TransitionIssueStatusInput = z.infer<typeof transitionIssueStatusSchema>;
+
+export const assignIssueSchema = z.object({
+  authorityId: z.string().trim().min(1).max(64),
+  departmentId: z.string().trim().min(1).max(64).nullable().optional(),
+  assignedTo: z.string().trim().min(1).max(64).nullable().optional(),
+  remarks: z.string().trim().max(500).optional(),
+});
+export type AssignIssueInput = z.infer<typeof assignIssueSchema>;
+
+export const bulkAssignIssuesSchema = z.object({
+  issueIds: z.array(z.string().trim().min(1).max(64)).min(1).max(25),
+  authorityId: z.string().trim().min(1).max(64),
+  departmentId: z.string().trim().min(1).max(64).nullable().optional(),
+  assignedTo: z.string().trim().min(1).max(64).nullable().optional(),
+  remarks: z.string().trim().max(500).optional(),
+});
+export type BulkAssignIssuesInput = z.infer<typeof bulkAssignIssuesSchema>;
+
+export const confirmIssueSchema = z.object({
+  remarks: z.string().trim().max(500).optional(),
+});
+export type ConfirmIssueInput = z.infer<typeof confirmIssueSchema>;
+
+export const reopenIssueSchema = z.object({
+  remarks: z
+    .string()
+    .trim()
+    .min(5, 'Please provide a clear reason (at least 5 characters) to reopen')
+    .max(500),
+  attachments: z.array(issueImageRefSchema).max(MAX_IMAGES_PER_ISSUE).default([]),
+});
+export type ReopenIssueInput = z.infer<typeof reopenIssueSchema>;
+
+export const createCommentSchema = z.object({
+  body: z.string().trim().min(2, 'Comment cannot be empty').max(1500),
+  kind: commentKindSchema.default('PUBLIC'),
+  attachments: z.array(issueImageRefSchema).max(MAX_IMAGES_PER_ISSUE).default([]),
+});
+export type CreateCommentInput = z.infer<typeof createCommentSchema>;
+
+export const staffQueueQuerySchema = z.object({
+  status: issueStatusSchema.optional(),
+  category: issueCategorySchema.optional(),
+  severity: issueSeveritySchema.optional(),
+  assignedTo: z.string().trim().max(64).optional(),
+  sort: z.enum(['priority', 'sla', 'newest']).default('priority'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type StaffQueueQuery = z.infer<typeof staffQueueQuerySchema>;
+
+export interface PublicComment {
+  id: string;
+  issueId: string;
+  authorDisplayName: string;
+  authorRole: z.infer<typeof roleSchema>;
+  body: string;
+  kind: CommentKind;
+  attachments: { url: string; thumbUrl: string }[];
+  createdAt: string;
+}
+
+export interface StaffAssigneeSummary {
+  id: string;
+  name: string;
+  role: z.infer<typeof roleSchema>;
+  authorityId: string | null;
 }
 
 export interface MapClusterFeature {

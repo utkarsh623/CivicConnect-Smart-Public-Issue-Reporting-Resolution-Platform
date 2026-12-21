@@ -1,16 +1,25 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
 import {
+  bulkAssignIssuesSchema,
   paginationQuerySchema,
+  staffQueueQuerySchema,
   updateUserRoleSchema,
+  type BulkAssignIssuesInput,
   type PaginationQuery,
+  type StaffQueueQuery,
   type UpdateUserRoleInput,
 } from '@civicconnect/shared';
 import { hashSha256 } from '../../lib/crypto.js';
-import { notFound, unauthorized } from '../../lib/errors.js';
+import { forbidden, notFound, unauthorized } from '../../lib/errors.js';
 import { requirePolicy } from '../../middleware/auth.middleware.js';
 import { validateRequest } from '../../middleware/validate.middleware.js';
 import { listAuditLogsPaginated, recordAuditEvent } from '../audit/auditLog.repository.js';
+import {
+  bulkAssignIssues,
+  listStaffAssignees,
+  listStaffQueue,
+} from '../issues/workflow.service.js';
 import {
   findRawUserById,
   listUsersPaginated,
@@ -108,8 +117,42 @@ export function createAdminAndRoleRoutes(options: { requireAuth: RequestHandler 
     '/staff/queue',
     options.requireAuth,
     requirePolicy('staff:queue_read'),
-    (_req: Request, res: Response) => {
-      res.status(200).json({ ok: true, scope: 'staff', items: [] });
+    validateRequest({ query: staffQueueQuerySchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const query = (res.locals.validated as { query: StaffQueueQuery }).query;
+      const result = await listStaffQueue(req.authUser, query);
+      res.status(200).json({ ok: true, scope: 'staff', ...result });
+    },
+  );
+
+  router.get(
+    '/staff/assignees',
+    options.requireAuth,
+    requirePolicy('staff:queue_read'),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const items = await listStaffAssignees(req.authUser);
+      res.status(200).json({ ok: true, items });
+    },
+  );
+
+  router.post(
+    '/staff/bulk-assign',
+    options.requireAuth,
+    requirePolicy('staff:queue_read'),
+    validateRequest({ body: bulkAssignIssuesSchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      if (req.authUser.role === 'DEPARTMENT_STAFF') {
+        throw forbidden('Only managers and admins can bulk assign issues');
+      }
+      const body = (res.locals.validated as { body: BulkAssignIssuesInput }).body;
+      const result = await bulkAssignIssues(req.authUser, body, {
+        ip: req.ip ?? 'unknown',
+        userAgent: req.header('user-agent') ?? 'unknown',
+      });
+      res.status(200).json({ ok: true, ...result });
     },
   );
 
