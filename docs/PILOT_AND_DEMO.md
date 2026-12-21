@@ -1,0 +1,41 @@
+# Pilot Kit, Demo Walkthrough & Phase 12 Growth Backlog
+
+> No real pilot has been conducted yet. Fill the metrics table **only** with real observations after running a campus or locality pilot.
+
+## 1. Suggested Small Pilot Setup (2–4 Weeks)
+
+1. **Pick one bounded scope:** e.g., a college campus, housing society, or single municipal ward (10–25 volunteer testers).
+2. **Stay honest:** Label the pilot clearly as an independent prototype unless the campus estate office or ward office officially opts in.
+3. **Seed realistic geography:** Add the real boundary polygon via `POST /api/v1/admin/geo/units` and create one `ACTIVE` authority (`POST /api/v1/admin/authorities`) with SLA hours matching your volunteer triage team.
+4. **Collect real feedback:** Ask testers to report from phones on mobile data (testing client-side compression, offline queue, GPS pin accuracy, EN/HI toggle, and duplicate prompts).
+
+## 2. Honest Pilot Metrics Template (Fill Post-Pilot)
+
+| Metric                                   | Measured Value | Notes                                     |
+| ---------------------------------------- | -------------- | ----------------------------------------- |
+| Pilot area & dates                       | `[TBD]`        | e.g., Campus / Ward, DD MMM – DD MMM YYYY |
+| Volunteer reporters                      | `[TBD]`        | Real accounts created                     |
+| Reports submitted (excluding test noise) | `[TBD]`        | Verified `CC-YYYY-NNNNNN` issues          |
+| Duplicates flagged / confirmed merged    | `[TBD]`        | False positives vs true positives         |
+| Median time to first triage              | `[TBD]`        | Hours from `SUBMITTED` → `UNDER_REVIEW`   |
+| Issues resolved with proof photo         | `[TBD]`        | Confirmed closed vs reopened              |
+| Top 3 bugs or UX friction points         | `[TBD]`        | Prioritized for fixes                     |
+
+## 3. 5-Minute Live Demo Script
+
+1. **Honesty & Accessibility (`/`):** Point out the **112 emergency banner**, independent platform notice, bilingual **EN / हिन्दी** toggle, and dark/light theme.
+2. **Explore Map (`/explore`):** Show MapLibre clusters, switch to Heatmap & List view, run **Near me** search, and share filtered URL.
+3. **Report Flow (`/report`):** Walk through 3 steps (photo compression + EXIF strip, GPS/manual pin routing check, duplicate check prompt with English & Hindi tokens).
+4. **Issue Detail & Accountability (`/issues/:publicId`):** Toggle **"I'm affected too"** upvote (priority breakdown updates), submit a public comment, show citizen **Confirm / Reopen** controls, and demonstrate `Report abuse`.
+5. **Authority & Admin Views (`/staff`, `/admin`, `/moderation`):** Show priority/SLA work queue, bulk assign, scoped Recharts dashboard + safe CSV export, `SUPER_ADMIN` scoring config editor, and moderator hide/restore/suspend queue.
+
+## 4. Phase 12 — Growth Roadmap (Post-Launch Backlog)
+
+- **Open311 GeoReport v2 export/interop layer** for municipal integrations.
+- **Authority onboarding kit** (self-service invite workflow, CSV ward import, SLA templates).
+- **Additional Indian languages** beyond English & Hindi (via existing `i18next` resource structure).
+- **Web Push notifications** for PWA subscribers alongside Socket.IO & email.
+- **Public read-only API keys** with dedicated quotas for researchers and journalists.
+- **Automated face & license-plate blurring pipeline** during `/uploads/verify` transcoding.
+- **Upgrade `prom-client`** to `@prometheus-io/client` once stabilized.
+- **Native mobile wrapper** (only if pilot usage justifies going beyond the installable PWA).

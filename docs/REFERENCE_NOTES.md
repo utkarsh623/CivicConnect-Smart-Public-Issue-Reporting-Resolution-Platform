@@ -60,4 +60,10 @@ Short phase-by-phase notes recording ideas borrowed and changes made (zero code 
 ## Phase 10 — Deployment, Observability & Operations
 
 - **`prom-client` v15.1.3 (`Apache-2.0`) & Grafana/Prometheus Provisioning:** Instrumented normalized RED HTTP histograms (replacing ObjectIds and `CC-YYYY-NNNNNN` IDs with `:id`/`:publicId` to prevent label cardinality explosions), domain counters (`issues_created`, `issue_transitions`, `upload_failures`, `retention_deleted`), and active Socket.IO connection gauges. Protected `/metrics` with constant-time Bearer/`X-Metrics-Token` verification. Noted upstream npm notice that `prom-client` has transitioned to `@prometheus-io/client`.
-- **Opt-In Sentry & Render Blueprint CI/CD:** Added `@sentry/node` and `@sentry/react` (`11.28.0`, MIT) gated on DSN with `sendDefaultPii: false` and `beforeSend` header/cookie/email scrubbing; provisioned `infra/prometheus/alerts.yml`, `infra/grafana/provisioning/dashboards/civicconnect-api.json`, `render.yaml`, `.github/workflows/deploy.yml` (staging auto-deploy + gated prod approval + `/ready` smoke test), hourly token/notification retention job, and an automated backup/restore parity drill script.
+- **Opt-In Sentry & Render Blueprint CI/CD:** Added `@sentry/node` and `@sentry/react` (`11.28.0`, MIT) gated on DSN with explicit `beforeSend` header/cookie/email/IP scrubbing (`sendDefaultPii` removed in v11 types); provisioned `infra/prometheus/alerts.yml`, `infra/grafana/provisioning/dashboards/civicconnect-api.json`, `render.yaml`, `.github/workflows/deploy.yml` (staging auto-deploy + gated prod approval + `/ready` smoke test), hourly token/notification retention job, and an automated backup/restore parity drill script.
+
+## Phase 11 — Legal Review Brief, Pilot Kit & Final Launch Audit
+
+- Updated `README.md` and `docs/ARCHITECTURE.md` with final verified benchmarks (zero fabricated pilot numbers).
+- Audited every Master Build Prompt launch checklist item honestly in `docs/LAUNCH_CHECKLIST.md`, clearly separating code-verified items from external actions requiring hosting credentials, domain setup, legal counsel, or a real pilot.
+- Prepared `docs/PILOT_AND_DEMO.md` with a real pilot metrics template (`[TBD]`), 5-minute demo script, and Phase 12 backlog.
