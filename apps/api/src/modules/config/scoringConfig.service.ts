@@ -52,7 +52,7 @@ export async function updateScoringConfig(
         updatedBy: new mongoose.Types.ObjectId(actor.id),
       },
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   ).exec();
 
   clearScoringConfigCache();

@@ -61,6 +61,11 @@ const app = createApp({
   storage,
   notifier: dispatcher,
   redisClient,
+  captchaConfig: {
+    provider: env.CAPTCHA_PROVIDER,
+    secretKey: env.CAPTCHA_SECRET_KEY,
+  },
+  securityContactEmail: env.SECURITY_CONTACT_EMAIL,
   authConfig: {
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
     jwtRefreshSecret: env.JWT_REFRESH_SECRET,

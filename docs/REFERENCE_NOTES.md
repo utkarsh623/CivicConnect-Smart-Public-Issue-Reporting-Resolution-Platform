@@ -51,3 +51,8 @@ Short phase-by-phase notes recording ideas borrowed and changes made (zero code 
 
 - **Unicode-Aware Duplicate Matching (EN + HI):** Implemented deterministic `geoScore` + Jaccard token similarity + `timeScore` over `$geoNear` (`2dsphere` index) using `/[\p{L}\p{M}\p{N}]+/gu` so Devanagari combining vowel marks and halants stay intact alongside English tokens.
 - **MongoDB `$facet` + `explain()` Indexing & `recharts` v3.11.3 (MIT):** Combined scoped KPIs, monthly trends, category/severity/state/authority metrics in a single `$facet` pipeline backed by `{ visibility: 1, createdAt: -1, status: 1 }` (`IXSCAN` verified in tests); lazy-loaded `recharts` charts out of the main bundle and neutralized CSV formula injection on exports.
+
+## Phase 9 — Hardening, Security Review, Moderation & Load Smoke Test
+
+- **`helmetjs/helmet` CSP & RFC 9116 `security.txt`:** Configured explicit CSP directives (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, allowlisting `https://tiles.openfreemap.org`, WebSockets, and Turnstile), production HSTS, and `crossOriginResourcePolicy: cross-origin` for media serving.
+- **Privacy-Friendly Abuse Controls & Legal Transparency:** Added optional Cloudflare Turnstile middleware hook (`CAPTCHA_PROVIDER=none|turnstile`), audited moderation queue (`AbuseReportModel`) with content hiding/restoration and user session revocation, and accessible legal/error pages (`/privacy`, `/terms`, `/community-guidelines`, `/accessibility`, `/error`) flagged as drafts requiring legal review prior to public launch.

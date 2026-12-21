@@ -23,6 +23,7 @@ export function createAuthRouter(options: {
   cookieConfig: CookieConfig;
   requireAuth: RequestHandler;
   rateLimiters: AuthRateLimiters;
+  captchaMiddleware?: RequestHandler | undefined;
 }): Router {
   const router = Router();
   const controller = createAuthController({
@@ -32,12 +33,15 @@ export function createAuthRouter(options: {
 
   router.get('/csrf', (req, res) => controller.csrf(req, res));
 
-  router.post(
-    '/register',
-    options.rateLimiters.authMutation,
-    validateRequest({ body: registerSchema }),
-    (req, res) => controller.register(req, res),
-  );
+  const registerHandlers: RequestHandler[] = options.captchaMiddleware
+    ? [
+        options.rateLimiters.authMutation,
+        options.captchaMiddleware,
+        validateRequest({ body: registerSchema }),
+      ]
+    : [options.rateLimiters.authMutation, validateRequest({ body: registerSchema })];
+
+  router.post('/register', ...registerHandlers, (req, res) => controller.register(req, res));
   router.post(
     '/login',
     options.rateLimiters.authMutation,

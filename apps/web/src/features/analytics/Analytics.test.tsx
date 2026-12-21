@@ -234,6 +234,9 @@ describe('Web Phase 8 Analytics Dashboard & Upvote/Breakdown UI', () => {
             new Response(JSON.stringify({ ok: true, user: SUPER_ADMIN }), { status: 200 }),
           );
         }
+        if (url.endsWith('/reports') && init?.method === 'POST') {
+          return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 201 }));
+        }
         if (url.endsWith('/upvote') && init?.method === 'POST') {
           upvoted = true;
           return Promise.resolve(
@@ -299,5 +302,16 @@ describe('Web Phase 8 Analytics Dashboard & Upvote/Breakdown UI', () => {
         'true',
       );
     });
+
+    // Exercise inline abuse flag form
+    fireEvent.click(screen.getByRole('button', { name: /report abuse/i }));
+    fireEvent.change(await screen.findByLabelText(/reason for reporting/i), {
+      target: { value: 'DOXXING_PII' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/do not paste personal phone/i), {
+      target: { value: 'Contains phone number' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /submit flag/i }));
+    expect(await screen.findByText(/flagged for moderator review/i)).toBeInTheDocument();
   }, 15_000);
 });

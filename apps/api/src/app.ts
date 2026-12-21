@@ -10,6 +10,7 @@ import { logger as defaultLogger } from './lib/logger.js';
 import { MemoryMailer, type Mailer } from './lib/mailer.js';
 import { pingMongo } from './lib/mongo.js';
 import { createOptionalAuth, createRequireAuth } from './middleware/auth.middleware.js';
+import { createCaptchaMiddleware, type CaptchaConfig } from './middleware/captcha.middleware.js';
 import { createCsrfMiddleware } from './middleware/csrf.middleware.js';
 import { createErrorMiddleware } from './middleware/error.middleware.js';
 import { createHttpLoggerMiddleware } from './middleware/httpLogger.middleware.js';
@@ -33,6 +34,10 @@ import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService, type AuthRuntimeConfig } from './modules/auth/auth.service.js';
 import { createGeoAdminRouter, createGeoPublicRouter } from './modules/geo/geo.routes.js';
 import { createIssuesRouter } from './modules/issues/issue.routes.js';
+import {
+  createAbuseReportsRouter,
+  createModerationRouter,
+} from './modules/moderation/moderation.routes.js';
 import { createNotificationsRouter } from './modules/notifications/notification.routes.js';
 import {
   createNotificationDispatcher,
@@ -59,6 +64,8 @@ export interface CreateAppOptions {
   storage?: ObjectStorageAdapter | undefined;
   notifier?: NotificationDispatcher | undefined;
   redisClient?: Redis | null | undefined;
+  captchaConfig?: CaptchaConfig | undefined;
+  securityContactEmail?: string | undefined;
   rateLimitConfig?:
     | {
         authMax?: number | undefined;
@@ -124,6 +131,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const authService = createAuthService({ config: authConfig, mailer });
   const requireAuth = createRequireAuth(authConfig.jwtAccessSecret);
   const optionalAuth = createOptionalAuth(authConfig.jwtAccessSecret);
+  const captchaMiddleware = createCaptchaMiddleware(options.captchaConfig ?? { provider: 'none' });
+  const securityContactEmail = options.securityContactEmail ?? 'security@civicconnect.example.in';
   const rateLimiters = createAuthRateLimiters({
     redisClient: options.redisClient,
     authMax: options.rateLimitConfig?.authMax ?? (nodeEnv === 'test' ? 100 : 30),
@@ -148,7 +157,33 @@ export function createApp(options: CreateAppOptions = {}): Express {
     app.use(createHttpLoggerMiddleware(options.logger ?? defaultLogger));
   }
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      hsts: nodeEnv === 'production' ? { maxAge: 31_536_000, includeSubDomains: true } : false,
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          connectSrc: [
+            "'self'",
+            'ws:',
+            'wss:',
+            'https://tiles.openfreemap.org',
+            'https://challenges.cloudflare.com',
+            ...corsOrigins,
+          ],
+          workerSrc: ["'self'", 'blob:'],
+          frameSrc: ['https://challenges.cloudflare.com'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+    }),
+  );
   app.use(
     cors({
       credentials: true,
@@ -171,6 +206,19 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(express.json({ limit: '100kb' }));
   app.use(sanitizeInputMiddleware);
 
+  app.get('/.well-known/security.txt', (_req, res) => {
+    res
+      .type('text/plain; charset=utf-8')
+      .send(
+        [
+          `Contact: mailto:${securityContactEmail}`,
+          'Expires: 2027-12-31T23:59:59.000Z',
+          'Preferred-Languages: en, hi',
+          `Policy: ${authConfig.appOrigin}/about`,
+        ].join('\n') + '\n',
+      );
+  });
+
   app.use('/', createSystemProbeRouter({ readinessCheckers, environment: nodeEnv }));
 
   const apiV1 = express.Router();
@@ -183,6 +231,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       cookieConfig,
       requireAuth,
       rateLimiters,
+      captchaMiddleware,
     }),
   );
   apiV1.use('/me', createMeRouter({ requireAuth, cookieConfig }));
@@ -204,9 +253,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
       optionalAuth,
       issueCreateLimiter: issueRateLimiters.issueCreate,
       upvoteLimiter: issueRateLimiters.upvote,
+      captchaMiddleware,
       notifier,
     }),
   );
+  apiV1.use('/reports', createAbuseReportsRouter({ requireAuth }));
+  apiV1.use('/moderation', createModerationRouter({ requireAuth }));
   apiV1.use('/analytics', createPublicAnalyticsRouter({ redisClient: options.redisClient }));
   apiV1.use('/admin/analytics', createAdminAnalyticsRouter({ requireAuth }));
   apiV1.use('/admin/config', createAdminConfigRouter({ requireAuth }));

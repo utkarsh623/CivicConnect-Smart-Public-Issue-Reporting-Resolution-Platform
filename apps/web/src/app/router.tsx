@@ -5,7 +5,15 @@ import { ProtectedRoute, RoleGuard } from '../features/auth/components/Protected
 import { useAuth } from '../features/auth/hooks/useAuth';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
 import { HomePage } from './pages/HomePage';
-import { AboutPage, NotFoundPage } from './pages/PlaceholderPages';
+import {
+  AboutPage,
+  AccessibilityPage,
+  CommunityGuidelinesPage,
+  NotFoundPage,
+  PrivacyPage,
+  ServerErrorPage,
+  TermsPage,
+} from './pages/PlaceholderPages';
 
 const AccountSessionsPage = lazy(() =>
   import('../features/auth/routes/AccountSessionsPage').then((m) => ({
@@ -73,6 +81,11 @@ const AdminDashboardPage = lazy(() =>
     default: m.AdminDashboardPage,
   })),
 );
+const ModerationQueuePage = lazy(() =>
+  import('../features/moderation/routes/ModerationQueuePage').then((m) => ({
+    default: m.ModerationQueuePage,
+  })),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -107,6 +120,11 @@ export function AppRoutes() {
             }
           />
           <Route path="/about" element={<AboutPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/community-guidelines" element={<CommunityGuidelinesPage />} />
+          <Route path="/accessibility" element={<AccessibilityPage />} />
+          <Route path="/error" element={<ServerErrorPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
@@ -151,6 +169,16 @@ export function AppRoutes() {
               <ProtectedRoute>
                 <RoleGuard allowedRoles={['DEPARTMENT_MANAGER', 'STATE_ADMIN', 'SUPER_ADMIN']}>
                   <AdminDashboardPage user={user} />
+                </RoleGuard>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/moderation"
+            element={
+              <ProtectedRoute>
+                <RoleGuard allowedRoles={['MODERATOR', 'SUPER_ADMIN']}>
+                  <ModerationQueuePage />
                 </RoleGuard>
               </ProtectedRoute>
             }

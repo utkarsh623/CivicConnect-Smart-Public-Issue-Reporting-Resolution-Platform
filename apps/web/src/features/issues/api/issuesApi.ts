@@ -3,6 +3,7 @@ import type {
   AssignIssueInput,
   BulkAssignIssuesInput,
   CheckDuplicatesInput,
+  CreateAbuseReportInput,
   CreateCommentInput,
   CreateIssueInput,
   DuplicateCandidate,
@@ -345,4 +346,12 @@ export async function checkIssueDuplicates(
     },
   );
   return data.candidates;
+}
+
+export async function submitAbuseReport(input: CreateAbuseReportInput): Promise<void> {
+  await apiFetch('/reports', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
 }

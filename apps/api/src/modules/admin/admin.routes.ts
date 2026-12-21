@@ -105,15 +105,6 @@ export function createAdminAndRoleRoutes(options: { requireAuth: RequestHandler 
   );
 
   router.get(
-    '/moderation/queue',
-    options.requireAuth,
-    requirePolicy('moderation:queue_read'),
-    (_req: Request, res: Response) => {
-      res.status(200).json({ ok: true, scope: 'moderation', items: [] });
-    },
-  );
-
-  router.get(
     '/staff/queue',
     options.requireAuth,
     requirePolicy('staff:queue_read'),

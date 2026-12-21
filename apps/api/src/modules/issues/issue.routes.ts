@@ -54,6 +54,7 @@ export function createIssuesRouter(options: {
   optionalAuth: RequestHandler;
   issueCreateLimiter: RateLimitRequestHandler;
   upvoteLimiter?: RateLimitRequestHandler | undefined;
+  captchaMiddleware?: RequestHandler | undefined;
   notifier?: NotificationDispatcher | undefined;
 }): Router {
   const router = Router();
@@ -68,19 +69,27 @@ export function createIssuesRouter(options: {
     },
   );
 
-  router.post(
-    '/',
-    options.requireAuth,
-    options.issueCreateLimiter,
-    requirePolicy('issue:create'),
-    validateRequest({ body: createIssueSchema }),
-    async (req: Request, res: Response) => {
-      if (!req.authUser) throw unauthorized();
-      const body = (res.locals.validated as { body: CreateIssueInput }).body;
-      const issue = await createIssue(req.authUser, body, req.ip ?? 'unknown', options.notifier);
-      res.status(201).json({ ok: true, issue });
-    },
-  );
+  const createIssueHandlers: RequestHandler[] = options.captchaMiddleware
+    ? [
+        options.requireAuth,
+        options.issueCreateLimiter,
+        requirePolicy('issue:create'),
+        options.captchaMiddleware,
+        validateRequest({ body: createIssueSchema }),
+      ]
+    : [
+        options.requireAuth,
+        options.issueCreateLimiter,
+        requirePolicy('issue:create'),
+        validateRequest({ body: createIssueSchema }),
+      ];
+
+  router.post('/', ...createIssueHandlers, async (req: Request, res: Response) => {
+    if (!req.authUser) throw unauthorized();
+    const body = (res.locals.validated as { body: CreateIssueInput }).body;
+    const issue = await createIssue(req.authUser, body, req.ip ?? 'unknown', options.notifier);
+    res.status(201).json({ ok: true, issue });
+  });
 
   router.get(
     '/map',
