@@ -65,6 +65,22 @@ describe('CivicConnect Web Phase 1 shell', () => {
             ),
           );
         }
+        if (url.includes('/geo/units')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, items: [] }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }
+        if (url.includes('/authorities')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, items: [], total: 0 }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }
         return Promise.resolve(new Response(JSON.stringify({ ok: false }), { status: 404 }));
       }),
     );

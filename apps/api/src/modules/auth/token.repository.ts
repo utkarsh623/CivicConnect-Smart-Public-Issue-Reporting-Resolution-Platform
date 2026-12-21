@@ -40,7 +40,7 @@ export async function markRefreshTokenRotated(
         lastUsedAt: new Date(),
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   ).exec();
   return updated !== null;
 }
@@ -114,7 +114,7 @@ export async function consumeValidActionToken(
       expiresAt: { $gt: new Date() },
     },
     { $set: { usedAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   ).exec();
 
   if (!doc) {

@@ -17,8 +17,13 @@ import { createAuthRateLimiters } from './middleware/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middleware/requestId.middleware.js';
 import { sanitizeInputMiddleware } from './middleware/sanitize.middleware.js';
 import { createAdminAndRoleRoutes } from './modules/admin/admin.routes.js';
+import {
+  createAuthoritiesAdminRouter,
+  createAuthoritiesPublicRouter,
+} from './modules/authorities/authority.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService, type AuthRuntimeConfig } from './modules/auth/auth.service.js';
+import { createGeoAdminRouter, createGeoPublicRouter } from './modules/geo/geo.routes.js';
 import { createApiSystemRouter, createSystemProbeRouter } from './modules/system/system.routes.js';
 import type { ReadinessCheckers } from './modules/system/system.service.js';
 import { createMeRouter } from './modules/users/me.routes.js';
@@ -148,6 +153,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
     }),
   );
   apiV1.use('/me', createMeRouter({ requireAuth, cookieConfig }));
+  apiV1.use('/geo', createGeoPublicRouter());
+  apiV1.use('/authorities', createAuthoritiesPublicRouter());
+  apiV1.use('/admin/geo', createGeoAdminRouter({ requireAuth }));
+  apiV1.use('/admin/authorities', createAuthoritiesAdminRouter({ requireAuth }));
   apiV1.use('/', createAdminAndRoleRoutes({ requireAuth }));
 
   app.use('/api/v1', apiV1);

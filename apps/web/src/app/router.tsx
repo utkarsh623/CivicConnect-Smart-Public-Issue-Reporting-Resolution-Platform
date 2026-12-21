@@ -8,13 +8,9 @@ import { LoginPage } from '../features/auth/routes/LoginPage';
 import { RegisterPage } from '../features/auth/routes/RegisterPage';
 import { ResetPasswordPage } from '../features/auth/routes/ResetPasswordPage';
 import { VerifyEmailPage } from '../features/auth/routes/VerifyEmailPage';
+import { JurisdictionExplorerPage } from '../features/geo/routes/JurisdictionExplorerPage';
 import { HomePage } from './pages/HomePage';
-import {
-  AboutPage,
-  ExplorePlaceholderPage,
-  NotFoundPage,
-  ReportPlaceholderPage,
-} from './pages/PlaceholderPages';
+import { AboutPage, NotFoundPage, ReportPlaceholderPage } from './pages/PlaceholderPages';
 
 export function AppRoutes() {
   const { user, logout } = useAuth();
@@ -23,7 +19,7 @@ export function AppRoutes() {
     <AppShell user={user} onLogout={() => void logout()}>
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route path="/explore" element={<ExplorePlaceholderPage />} />
+        <Route path="/explore" element={<JurisdictionExplorerPage />} />
         <Route path="/report" element={<ReportPlaceholderPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/login" element={<LoginPage />} />
