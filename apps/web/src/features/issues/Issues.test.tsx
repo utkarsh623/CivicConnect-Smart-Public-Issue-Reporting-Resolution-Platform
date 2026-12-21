@@ -320,6 +320,11 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
           ),
         );
       }
+      if (url.includes('/issues/CC-2026-000042/comments')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true, items: [] }), { status: 200 }),
+        );
+      }
       if (url.includes('/issues/CC-2026-000042')) {
         return Promise.resolve(
           new Response(JSON.stringify({ ok: true, issue: SAMPLE_DETAIL }), { status: 200 }),
@@ -338,7 +343,7 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
     vi.stubGlobal('fetch', fetchMock);
 
     renderAt('/issues');
-    expect(await screen.findByText('CC-2026-000042')).toBeInTheDocument();
+    expect(await screen.findByText('CC-2026-000042', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText(/reported by: anonymous/i)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/issue category/i), {

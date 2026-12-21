@@ -111,6 +111,11 @@ export function AppShell({
                     {t('nav.adminDashboard')}
                   </NavLink>
                 )}
+                {(user.role === 'MODERATOR' || user.role === 'SUPER_ADMIN') && (
+                  <NavLink to="/moderation" className={navLinkClass}>
+                    {t('nav.moderation')}
+                  </NavLink>
+                )}
                 <NavLink to="/account" className={navLinkClass}>
                   {t('nav.account')}
                 </NavLink>
@@ -175,7 +180,23 @@ export function AppShell({
       </main>
 
       <footer className="border-t border-slate-200 bg-white px-4 py-6 text-center text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-        <div className="mx-auto max-w-6xl">{t('footer.note')}</div>
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-2 sm:flex-row sm:justify-between">
+          <span>{t('footer.note')}</span>
+          <div className="flex flex-wrap justify-center gap-4">
+            <NavLink to="/privacy" className="underline hover:text-teal-700">
+              {t('legal.privacyTitle')}
+            </NavLink>
+            <NavLink to="/terms" className="underline hover:text-teal-700">
+              {t('legal.termsTitle')}
+            </NavLink>
+            <NavLink to="/community-guidelines" className="underline hover:text-teal-700">
+              {t('legal.guidelinesTitle')}
+            </NavLink>
+            <NavLink to="/accessibility" className="underline hover:text-teal-700">
+              {t('legal.accessibilityTitle')}
+            </NavLink>
+          </div>
+        </div>
       </footer>
     </div>
   );

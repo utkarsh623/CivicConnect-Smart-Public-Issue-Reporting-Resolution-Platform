@@ -1,9 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Clock, MapPin, ShieldCheck, ThumbsUp } from 'lucide-react';
+import { ArrowLeft, Clock, Flag, MapPin, ShieldCheck, ThumbsUp } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
-import type { PublicUser } from '@civicconnect/shared';
-import { fetchIssueDetail, removeIssueUpvote, upvoteIssue } from '../api/issuesApi';
+import { ABUSE_REASON_CODES, type AbuseReasonCode, type PublicUser } from '@civicconnect/shared';
+import {
+  fetchIssueDetail,
+  removeIssueUpvote,
+  submitAbuseReport,
+  upvoteIssue,
+} from '../api/issuesApi';
 import { IssueCommentsPanel } from '../components/IssueCommentsPanel';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
 import { IssueWorkflowPanel } from '../components/IssueWorkflowPanel';
@@ -17,6 +23,29 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
     queryKey: ['issues', 'detail', id],
     queryFn: () => fetchIssueDetail(id ?? ''),
     enabled: Boolean(id),
+  });
+
+  const [showFlagForm, setShowFlagForm] = useState(false);
+  const [flagReason, setFlagReason] = useState<AbuseReasonCode>('SPAM_OR_SCAM');
+  const [flagDetails, setFlagDetails] = useState('');
+  const [flagStatus, setFlagStatus] = useState<string | null>(null);
+
+  const flagMutation = useMutation({
+    mutationFn: () =>
+      submitAbuseReport({
+        targetType: 'ISSUE',
+        targetId: detailQuery.data?.publicId ?? id ?? '',
+        reason: flagReason,
+        ...(flagDetails.trim() ? { details: flagDetails.trim() } : {}),
+      }),
+    onSuccess: () => {
+      setShowFlagForm(false);
+      setFlagDetails('');
+      setFlagStatus(t('moderation.reportSubmitted'));
+    },
+    onError: (err) => {
+      setFlagStatus(err instanceof Error ? err.message : t('moderation.reportError'));
+    },
   });
 
   const upvoteMutation = useMutation({
@@ -101,7 +130,62 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
               {t('smart.clusterBadge', { count: issue.clusterSize ?? 1 })}
             </span>
           )}
+          {user && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowFlagForm((v) => !v);
+                setFlagStatus(null);
+              }}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+            >
+              <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('moderation.flagIssueBtn')}</span>
+            </button>
+          )}
         </div>
+
+        {flagStatus && (
+          <p role="status" className="text-xs font-medium text-teal-800 dark:text-teal-300">
+            {flagStatus}
+          </p>
+        )}
+
+        {showFlagForm && (
+          <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs dark:border-amber-800 dark:bg-amber-950/30">
+            <label htmlFor="flag-reason" className="block font-semibold">
+              {t('moderation.reasonLabel')}
+            </label>
+            <select
+              id="flag-reason"
+              value={flagReason}
+              onChange={(e) => setFlagReason(e.target.value as AbuseReasonCode)}
+              className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2 dark:border-slate-700 dark:bg-slate-950"
+            >
+              {ABUSE_REASON_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            <textarea
+              rows={2}
+              maxLength={500}
+              placeholder={t('moderation.detailsPlaceholder')}
+              value={flagDetails}
+              onChange={(e) => setFlagDetails(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-950"
+            />
+            <button
+              type="button"
+              disabled={flagMutation.isPending}
+              onClick={() => flagMutation.mutate()}
+              className="min-h-10 rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white disabled:opacity-50"
+            >
+              {t('moderation.submitFlagBtn')}
+            </button>
+          </div>
+        )}
 
         {issue.priorityBreakdown && (
           <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-4 text-xs dark:border-teal-900 dark:bg-teal-950/20">

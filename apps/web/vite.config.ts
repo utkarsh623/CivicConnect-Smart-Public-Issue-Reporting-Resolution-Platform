@@ -39,6 +39,10 @@ export default defineConfig({
       '@civicconnect/shared': resolve(import.meta.dirname, '../../packages/shared/src/index.ts'),
     },
   },
+  build: {
+    // maplibre-gl (~1 MB raw / ~269 kB gzip) is already isolated behind lazy route imports
+    chunkSizeWarningLimit: 1100,
+  },
   server: {
     host: true,
     port: 5173,

@@ -70,6 +70,12 @@ const envSchema = z.object({
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined))
     .pipe(z.string().url('S3_PUBLIC_BASE_URL must be a valid URL').optional()),
   S3_FORCE_PATH_STYLE: optionalBoolFromString,
+  CAPTCHA_PROVIDER: z.enum(['none', 'turnstile']).default('none'),
+  CAPTCHA_SECRET_KEY: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  SECURITY_CONTACT_EMAIL: z.string().email().default('security@civicconnect.example.in'),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

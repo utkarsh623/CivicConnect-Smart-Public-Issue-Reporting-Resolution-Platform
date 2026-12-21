@@ -16,6 +16,7 @@
     "myReports": "My Reports",
     "staffQueue": "Staff Queue",
     "adminDashboard": "Analytics",
+    "moderation": "Moderation",
     "about": "About & Privacy",
     "login": "Sign In",
     "register": "Register",
@@ -383,5 +384,37 @@
     "weightsSumError": "Priority weights must sum to 1.0.",
     "configSaved": "Scoring configuration updated and audited.",
     "saveConfigBtn": "Save Configuration"
+  },
+  "moderation": {
+    "title": "Content Moderation Queue",
+    "subtitle": "Review flagged issues and comments with full audit logging",
+    "filterLabel": "Filter status",
+    "allStatuses": "All statuses",
+    "empty": "No moderation reports match the selected status.",
+    "notePlaceholder": "Decision note / appeal reference (optional)",
+    "dismissBtn": "Dismiss",
+    "hideBtn": "Hide content",
+    "restoreBtn": "Restore",
+    "suspendBtn": "Suspend user",
+    "decisionSaved": "Moderation decision applied: {{action}}",
+    "flagIssueBtn": "Report abuse",
+    "reasonLabel": "Reason for reporting",
+    "detailsPlaceholder": "Optional context (do not paste personal phone/address).",
+    "submitFlagBtn": "Submit flag",
+    "reportSubmitted": "Thank you — flagged for moderator review.",
+    "reportError": "Could not submit abuse report."
+  },
+  "legal": {
+    "draftNotice": "Draft notice: This policy text is a starting point prepared for engineering review. Obtain formal legal review before public launch.",
+    "privacyTitle": "Privacy Policy",
+    "privacyBody": "CivicConnect collects minimal account details, strips EXIF metadata from public photos, and exposes only first name or Anonymous publicly. Under India's DPDP Act 2023 framework, users can export or delete/anonymize their account in Account & Sessions. Not intended for users under 18.",
+    "termsTitle": "Terms of Service",
+    "termsBody": "CivicConnect is an independent civic-tech platform, not an official government service. Official resolution tracking applies only where a local authority has onboarded. Emergencies must be directed to 112.",
+    "guidelinesTitle": "Community Guidelines",
+    "guidelinesBody": "Prohibited content includes personal attacks, doxxing, private property disputes, spam, and emergency dispatches. Moderators review flagged items and record decisions in an audit log.",
+    "accessibilityTitle": "Accessibility Statement",
+    "accessibilityBody": "Built toward WCAG 2.2 AA standards with skip-to-content navigation, semantic landmarks, keyboard support, minimum 40px touch targets, color-independent status labels, and bilingual EN/HI support.",
+    "serverErrorTitle": "Service temporarily unavailable",
+    "serverErrorBody": "An unexpected server error occurred. Please retry in a moment or call 112 for emergencies."
   }
 }
