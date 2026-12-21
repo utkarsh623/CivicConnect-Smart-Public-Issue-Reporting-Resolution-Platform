@@ -15,6 +15,7 @@
   "scripts": {
     "dev:api": "npm run dev --workspace=@civicconnect/api",
     "dev:web": "npm run dev --workspace=@civicconnect/web",
+    "seed": "npm run seed --workspace=@civicconnect/api",
     "build": "npm run build --workspace=@civicconnect/shared && npm run build --workspace=@civicconnect/api && npm run build --workspace=@civicconnect/web",
     "typecheck": "npm run build --workspace=@civicconnect/shared && npm run typecheck --workspace=@civicconnect/api && npm run typecheck --workspace=@civicconnect/web",
     "lint": "eslint .",

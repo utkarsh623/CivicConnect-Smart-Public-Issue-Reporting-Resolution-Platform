@@ -96,7 +96,7 @@ export async function markEmailVerified(userId: string): Promise<UserDocument | 
   return UserModel.findOneAndUpdate(
     { _id: userId, deletedAt: null },
     { $set: { isEmailVerified: true } },
-    { new: true },
+    { returnDocument: 'after' },
   ).exec();
 }
 
@@ -127,7 +127,7 @@ export async function updateUserProfile(
   const doc = await UserModel.findOneAndUpdate(
     { _id: userId, isActive: true, deletedAt: null },
     { $set: setFields },
-    { new: true },
+    { returnDocument: 'after' },
   ).exec();
 
   return doc ? toPublicUser(doc) : null;
@@ -191,7 +191,7 @@ export async function updateUserRoleAndStatus(
   const doc = await UserModel.findOneAndUpdate(
     { _id: userId, deletedAt: null },
     { $set: setFields },
-    { new: true },
+    { returnDocument: 'after' },
   ).exec();
 
   return doc ? toPublicUser(doc) : null;
