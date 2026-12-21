@@ -41,3 +41,8 @@ Short phase-by-phase notes recording ideas borrowed and changes made (zero code 
 ## Phase 6 — Workflow State Machine, Proof Upload & Authority Tools
 
 - **`mysociety/fixmystreet` & `City-of-Bloomington/uReport`:** Studied staff queue triage and explicit closure/dispute lifecycles. _Changed:_ Enforced a single shared, data-driven `STATUS_TRANSITION_RULES` table tested across all 81 `(from, to)` pairs and 6 roles, separating append-only `IssueHistory` (archiving prior proof photos on reopen) from `PUBLIC`/`INTERNAL` `Comment` records gated strictly by `can(viewer, 'issue:read_internal_notes', resource)`.
+
+## Phase 7 — Realtime Notifications, Socket.IO Redis Adapter, Email Queue & SLA Jobs
+
+- **`socketio/socket.io` v4.8.4 & `@socket.io/redis-adapter` v8.3.0:** Authenticated WebSocket handshakes with the same `cc_access` HttpOnly JWT cookie used on REST routes, assigned rooms exclusively server-side, persisted every notification in MongoDB prior to socket emission, and validated two-instance fanout across two separate HTTP/Socket.IO servers bridged by a Redis pub/sub adapter interface.
+- **`bullmq` v6.9.0:** Wired BullMQ `Queue`/`Worker` (3 attempts, exponential backoff) when Redis is ready, paired with an in-process exponential-retry fallback queue so Dockerless local dev and automated tests verify retry semantics without requiring a local Redis daemon.

@@ -1,6 +1,6 @@
 # CivicConnect Database Design
 
-> Status: **Phase 6 — Workflow, Resolution Proof & Comments**
+> Status: **Phase 7 — Notifications, SLA Tracking & Scheduled Jobs**
 
 ## Planned Engines
 
@@ -17,7 +17,9 @@
 - `issues`: GeoJSON `location` (`2dsphere`, `[lng, lat]` strictly), sanitized media metadata (`images[]`, `resolutionImages[]`, `reopenAttachments[]`), routing snapshot (`routingStatus`, `authorityId`, `departmentId`, `assignedTo`, `assignedToName`), `rejectionReasonCode`, `duplicateOf`, `reopenCount`, `priorityScore`, `slaDueAt`, `resolvedAt`, `closedAt`, `reporterFirstName`, `anonymousDisplay`, and `visibility`; indexed with `{ location: '2dsphere' }`, unique `publicId`, `{ visibility: 1, status: 1, category: 1, createdAt: -1 }`, `{ authorityId: 1, status: 1, priorityScore: -1 }`, `{ reportedBy: 1, createdAt: -1 }`, `{ 'address.state': 1, 'address.district': 1, 'address.city': 1 }`, and text index on `title` + `description`.
 - `issuehistories`: append-only audit trail (`issueId`, `actorId`, `actorRole`, `from`, `to`, `remarks`, `meta` archiving `ipHash`/`uaHash`/prior resolution proof photos, `{ issueId: 1, createdAt: 1 }`).
 - `comments`: `issueId`, `userId`, `authorFirstName`, `authorRole`, `body`, `kind` (`PUBLIC` | `INTERNAL`), `attachments[]` (`{ issueId: 1, createdAt: 1 }`).
+- `notifications`: persisted alert inbox (`userId`, `issueId`, `issuePublicId`, `type`, `title`, `body`, `readAt`, `channels`), indexed `{ userId: 1, createdAt: -1 }` and `{ userId: 1, readAt: 1 }`.
+- `issues` also tracks `slaState` (`ON_TRACK` | `AT_RISK` | `OVERDUE`), `slaAlertedAt`, and `slaEscalatedAt`.
 
-## Planned Collections (Phases 7–8)
+## Planned Collections (Phase 8)
 
-- `upvotes` (unique `{issueId, userId}`), `notifications`, `reports`
+- `upvotes` (unique `{issueId, userId}`), `reports`

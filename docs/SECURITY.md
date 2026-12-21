@@ -1,6 +1,6 @@
 # CivicConnect Security Architecture & Threat Model
 
-> Status: **Phases 0–6 Controls Active** — final STRIDE threat model and OWASP Top 10 mapping completed in Phase 9.
+> Status: **Phases 0–7 Controls Active** — final STRIDE threat model and OWASP Top 10 mapping completed in Phase 9.
 
 ## Baseline Controls Active in Phase 0
 
@@ -32,6 +32,12 @@
 - **Internal Note Isolation:** `GET /api/v1/issues/:id/comments` omits `INTERNAL` comments unless `can(viewer, 'issue:read_internal_notes', resource)` passes; citizens attempting `POST` with `kind: 'INTERNAL'` receive `403`.
 - **Audit Hashing:** Every status change and assignment writes an `AuditLog` event and `IssueHistory` entry carrying SHA-256 hashed IP and User-Agent values.
 
-## Planned Controls (Phases 7–9)
+## Controls Implemented in Phase 7 (Realtime, Email & Jobs)
+
+- **Socket.IO Handshake & Room Security:** Authenticates every WebSocket connection via the `cc_access` HttpOnly JWT cookie inside `io.use(...)`; rejects unauthenticated/inactive handshakes (`UNAUTHORIZED`). Room membership (`user:`, `authority:`, `state:`, `role:`) is assigned exclusively server-side — client-sent room names are ignored.
+- **Notification IDOR Protection:** `PATCH /api/v1/notifications/:id/read` verifies `doc.userId === req.authUser.id` (`403` otherwise).
+- **Safe Email Rendering:** `renderNotificationEmail` HTML-escapes all dynamic text fields, appends the honest independent-platform/112 disclosure and preference notice, and retries transient failures with exponential backoff.
+
+## Planned Controls (Phases 8–9)
 
 - Redis-backed distributed rate limits, Helmet CSP for external tile/storage hosts, PII log redaction, CAPTCHA, and moderation queue.
