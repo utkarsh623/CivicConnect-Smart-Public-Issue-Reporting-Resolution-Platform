@@ -83,16 +83,19 @@ export function createAuthRateLimiters(options: {
 export interface IssueRateLimiters {
   issueCreate: RateLimitRequestHandler;
   upload: RateLimitRequestHandler;
+  upvote: RateLimitRequestHandler;
 }
 
 export function createIssueRateLimiters(options: {
   redisClient?: Redis | null | undefined;
   issueCreateMax?: number | undefined;
   uploadMax?: number | undefined;
+  upvoteMax?: number | undefined;
   windowMs?: number | undefined;
 }): IssueRateLimiters {
   const dayMs = options.windowMs ?? 24 * 60 * 60 * 1000;
   const uploadWindowMs = options.windowMs ?? 15 * 60 * 1000;
+  const upvoteWindowMs = options.windowMs ?? 60 * 1000;
 
   return {
     issueCreate: buildLimiter({
@@ -108,6 +111,14 @@ export function createIssueRateLimiters(options: {
       limit: options.uploadMax ?? 60,
       message: 'Too many image upload requests. Please slow down.',
       store: createStore(options.redisClient, 'rl:upload:'),
+    }),
+    upvote: buildLimiter({
+      windowMs: upvoteWindowMs,
+      limit: options.upvoteMax ?? 30,
+      message: 'Too many upvote requests. Please slow down.',
+      store: createStore(options.redisClient, 'rl:upvote:'),
+      keyGenerator: (req) =>
+        req.authUser ? `user:${req.authUser.id}` : `ip:${ipKeyGenerator(req.ip ?? '127.0.0.1')}`,
     }),
   };
 }

@@ -21,6 +21,24 @@ const issueImageSchema = new Schema(
   { _id: false },
 );
 
+const possibleDuplicateSchema = new Schema(
+  {
+    issueId: { type: String, required: true },
+    publicId: { type: String, required: true },
+    title: { type: String, required: true },
+    status: { type: String, enum: ISSUE_STATUSES, required: true },
+    category: { type: String, enum: ISSUE_CATEGORIES, required: true },
+    affectedCount: { type: Number, required: true },
+    distanceM: { type: Number, required: true },
+    geoScore: { type: Number, required: true },
+    textScore: { type: Number, required: true },
+    timeScore: { type: Number, required: true },
+    score: { type: Number, required: true },
+    isStrongMatch: { type: Boolean, required: true },
+  },
+  { _id: false },
+);
+
 const issueSchema = new Schema(
   {
     publicId: { type: String, required: true, unique: true },
@@ -63,11 +81,14 @@ const issueSchema = new Schema(
     priorityBreakdown: {
       severity: { type: Number, default: 50 },
       impact: { type: Number, default: 50 },
-      affected: { type: Number, default: 15 },
+      affected: { type: Number, default: 25 },
       time: { type: Number, default: 0 },
+      score: { type: Number, default: 50 },
     },
     affectedCount: { type: Number, default: 1, required: true },
+    clusterSize: { type: Number, default: 1, required: true },
     duplicateOf: { type: Schema.Types.ObjectId, ref: 'Issue', default: null },
+    possibleDuplicates: { type: [possibleDuplicateSchema], default: [] },
     clusterId: { type: String, default: null },
     reportedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     reporterFirstName: { type: String, required: true, trim: true },
@@ -103,6 +124,10 @@ issueSchema.index({ visibility: 1, status: 1, category: 1, createdAt: -1 });
 issueSchema.index({ authorityId: 1, status: 1, priorityScore: -1 });
 issueSchema.index({ reportedBy: 1, createdAt: -1 });
 issueSchema.index({ 'address.state': 1, 'address.district': 1, 'address.city': 1 });
+issueSchema.index({ visibility: 1, createdAt: -1, status: 1 });
+issueSchema.index({ 'address.state': 1, createdAt: -1 });
+issueSchema.index({ authorityId: 1, createdAt: -1 });
+issueSchema.index({ category: 1, createdAt: -1 });
 issueSchema.index({ title: 'text', description: 'text' });
 
 export type IssueFields = InferSchemaType<typeof issueSchema>;

@@ -2,8 +2,10 @@ import type {
   AllowedImageMime,
   AssignIssueInput,
   BulkAssignIssuesInput,
+  CheckDuplicatesInput,
   CreateCommentInput,
   CreateIssueInput,
+  DuplicateCandidate,
   IssueImageRef,
   ListIssuesQuery,
   LocationResolutionResult,
@@ -18,6 +20,7 @@ import type {
   StaffAssigneeSummary,
   StaffQueueQuery,
   TransitionIssueStatusInput,
+  UpvoteResponse,
 } from '@civicconnect/shared';
 import { apiFetch } from '../../../lib/apiClient';
 
@@ -312,4 +315,34 @@ export async function bulkAssignIssues(
     body: JSON.stringify(input),
   });
   return { updatedIds: data.updatedIds, errors: data.errors };
+}
+
+export async function upvoteIssue(idOrPublicId: string): Promise<UpvoteResponse> {
+  const { data } = await apiFetch<UpvoteResponse>(
+    `/issues/${encodeURIComponent(idOrPublicId)}/upvote`,
+    { method: 'POST' },
+  );
+  return data;
+}
+
+export async function removeIssueUpvote(idOrPublicId: string): Promise<UpvoteResponse> {
+  const { data } = await apiFetch<UpvoteResponse>(
+    `/issues/${encodeURIComponent(idOrPublicId)}/upvote`,
+    { method: 'DELETE' },
+  );
+  return data;
+}
+
+export async function checkIssueDuplicates(
+  input: CheckDuplicatesInput,
+): Promise<DuplicateCandidate[]> {
+  const { data } = await apiFetch<{ ok: true; candidates: DuplicateCandidate[] }>(
+    '/issues/check-duplicates',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  return data.candidates;
 }

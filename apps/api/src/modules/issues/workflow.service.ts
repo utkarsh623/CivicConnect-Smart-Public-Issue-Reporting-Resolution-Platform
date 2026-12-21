@@ -25,6 +25,7 @@ import { AuthorityModel } from '../authorities/authority.model.js';
 import { DepartmentModel } from '../authorities/department.model.js';
 import { UserModel } from '../users/user.model.js';
 import { CommentModel, type CommentDocument } from './comment.model.js';
+import { mergeDuplicateIntoMaster } from './duplicate.service.js';
 import { IssueModel, type IssueDocument } from './issue.model.js';
 import { buildAuthorityMap, buildIssueDetailFromParts, toPublicSummary } from './issue.service.js';
 import { IssueHistoryModel } from './issueHistory.model.js';
@@ -216,6 +217,10 @@ export async function transitionIssueStatus(
 
   issue.status = input.to;
   await issue.save();
+
+  if (input.to === 'DUPLICATE' && masterIssueObjectId) {
+    await mergeDuplicateIntoMaster(issue._id, masterIssueObjectId, notifier);
+  }
 
   await IssueHistoryModel.create({
     issueId: issue._id,

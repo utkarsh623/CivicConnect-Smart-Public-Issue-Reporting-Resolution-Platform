@@ -68,6 +68,11 @@ const NotificationsPage = lazy(() =>
     default: m.NotificationsPage,
   })),
 );
+const AdminDashboardPage = lazy(() =>
+  import('../features/analytics/routes/AdminDashboardPage').then((m) => ({
+    default: m.AdminDashboardPage,
+  })),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -136,6 +141,16 @@ export function AppRoutes() {
                   ]}
                 >
                   <StaffQueuePage user={user} />
+                </RoleGuard>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute>
+                <RoleGuard allowedRoles={['DEPARTMENT_MANAGER', 'STATE_ADMIN', 'SUPER_ADMIN']}>
+                  <AdminDashboardPage user={user} />
                 </RoleGuard>
               </ProtectedRoute>
             }

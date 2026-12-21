@@ -21,6 +21,11 @@ import { requestIdMiddleware } from './middleware/requestId.middleware.js';
 import { sanitizeInputMiddleware } from './middleware/sanitize.middleware.js';
 import { createAdminAndRoleRoutes } from './modules/admin/admin.routes.js';
 import {
+  createAdminAnalyticsRouter,
+  createAdminConfigRouter,
+  createPublicAnalyticsRouter,
+} from './modules/analytics/analytics.routes.js';
+import {
   createAuthoritiesAdminRouter,
   createAuthoritiesPublicRouter,
 } from './modules/authorities/authority.routes.js';
@@ -198,9 +203,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
       requireAuth,
       optionalAuth,
       issueCreateLimiter: issueRateLimiters.issueCreate,
+      upvoteLimiter: issueRateLimiters.upvote,
       notifier,
     }),
   );
+  apiV1.use('/analytics', createPublicAnalyticsRouter({ redisClient: options.redisClient }));
+  apiV1.use('/admin/analytics', createAdminAnalyticsRouter({ requireAuth }));
+  apiV1.use('/admin/config', createAdminConfigRouter({ requireAuth }));
   apiV1.use('/notifications', createNotificationsRouter({ requireAuth }));
   apiV1.use('/admin/geo', createGeoAdminRouter({ requireAuth }));
   apiV1.use('/admin/authorities', createAuthoritiesAdminRouter({ requireAuth }));

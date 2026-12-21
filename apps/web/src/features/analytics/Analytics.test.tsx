@@ -1,0 +1,303 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_SCORING_CONFIG,
+  type AnalyticsOverviewResponse,
+  type PublicIssueDetail,
+} from '@civicconnect/shared';
+import { AppProviders, createAppQueryClient } from '../../app/providers';
+import { AppRoutes } from '../../app/router';
+import { setAppLanguage } from '../../lib/i18n';
+
+vi.mock('socket.io-client', () => ({
+  io: () => ({ on: vi.fn(), disconnect: vi.fn() }),
+}));
+
+vi.mock('./components/AnalyticsCharts', () => ({
+  AnalyticsCharts: () => <div data-testid="analytics-charts-mock">Charts Rendered</div>,
+}));
+
+const SUPER_ADMIN = {
+  id: 'sa1',
+  name: 'Admin',
+  email: 'admin@example.in',
+  role: 'SUPER_ADMIN',
+  authorityId: null,
+  state: null,
+  locale: 'en',
+  isEmailVerified: true,
+  isActive: true,
+  createdAt: new Date().toISOString(),
+};
+
+const OVERVIEW: AnalyticsOverviewResponse = {
+  ok: true,
+  scope: { level: 'NATIONAL', state: null, authorityId: null, days: 90 },
+  kpis: {
+    total: 42,
+    open: 12,
+    inProgress: 5,
+    resolved: 20,
+    closed: 10,
+    rejected: 0,
+    duplicate: 0,
+    slaAtRisk: 3,
+    slaOverdue: 2,
+    slaBreachRatePct: 4.8,
+    resolutionRatePct: 71.4,
+    avgTimeToResolveHours: 14.2,
+  },
+  monthlyTrend: [{ month: '2026-12', reported: 42, resolved: 30 }],
+  byCategory: [{ category: 'ROADS_POTHOLES', count: 20, resolved: 12 }],
+  bySeverity: [{ severity: 'HIGH', count: 15 }],
+  byState: [{ state: 'Karnataka', count: 42, resolved: 30, overdue: 2 }],
+  byAuthority: [
+    {
+      authorityId: 'auth1',
+      name: 'Bengaluru Civic Demo Authority',
+      count: 42,
+      resolved: 30,
+      overdue: 2,
+      resolutionRatePct: 71.4,
+    },
+  ],
+  hotspots: [
+    {
+      id: 'h:0.01:7759:1297',
+      center: [77.59, 12.97],
+      state: 'Karnataka',
+      district: 'Bengaluru Urban',
+      city: 'Bengaluru',
+      count: 9,
+      avgPriority: 81,
+      dominantCategory: 'ROADS_POTHOLES',
+    },
+  ],
+};
+
+const ISSUE_DETAIL: PublicIssueDetail = {
+  id: 'iss1',
+  publicId: 'CC-2026-000099',
+  title: 'Overflowing storm drain',
+  description: 'Drain overflowing near school bus stop.',
+  category: 'DRAINAGE_SEWAGE',
+  severity: 'HIGH',
+  status: 'SUBMITTED',
+  location: { type: 'Point', coordinates: [77.5946, 12.9716] },
+  address: {
+    state: 'Karnataka',
+    district: 'Bengaluru Urban',
+    city: 'Bengaluru',
+    locality: 'MG Road',
+    pincode: '560001',
+  },
+  images: [],
+  resolutionImages: [],
+  routingStatus: 'AUTHORITY_ACTIVE',
+  authority: null,
+  departmentName: null,
+  reporter: { displayName: 'Asha', isAnonymous: false },
+  affectedCount: 2,
+  priorityScore: 71,
+  priorityBreakdown: { severity: 75, impact: 85, affected: 40, time: 10, score: 71 },
+  clusterSize: 2,
+  slaDueAt: null,
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  locationSource: 'MANUAL_PIN',
+  locationAccuracyM: null,
+  history: [],
+  assignedTo: null,
+  assignedToName: null,
+  rejectionReasonCode: null,
+  duplicateOfId: null,
+  possibleDuplicates: [],
+  hasUpvoted: false,
+  resolvedAt: null,
+  closedAt: null,
+  reopenCount: 0,
+  canConfirm: false,
+  canReopen: false,
+  allowedTransitions: [],
+};
+
+describe('Web Phase 8 Analytics Dashboard & Upvote/Breakdown UI', () => {
+  beforeEach(async () => {
+    window.localStorage.clear();
+    document.cookie = 'cc_csrf=tok; path=/';
+    await setAppLanguage('en');
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders /admin KPIs, hotspots, authority table, CSV export, and SUPER_ADMIN scoring config', async () => {
+    let savedConfigCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, user: SUPER_ADMIN }), { status: 200 }),
+          );
+        }
+        if (url.includes('/admin/analytics/export.csv')) {
+          return Promise.resolve(
+            new Response('publicId,title\nCC-2026-001,Test\n', {
+              status: 200,
+              headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+            }),
+          );
+        }
+        if (url.includes('/admin/analytics/overview')) {
+          return Promise.resolve(new Response(JSON.stringify(OVERVIEW), { status: 200 }));
+        }
+        if (url.includes('/admin/config/scoring') && init?.method === 'PATCH') {
+          savedConfigCalls += 1;
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, config: DEFAULT_SCORING_CONFIG }), {
+              status: 200,
+            }),
+          );
+        }
+        if (url.includes('/admin/config/scoring')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, config: DEFAULT_SCORING_CONFIG }), {
+              status: 200,
+            }),
+          );
+        }
+        if (url.includes('/notifications')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ ok: true, items: [], unreadCount: 0, page: 1, limit: 1, total: 0 }),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      }),
+    );
+
+    render(
+      <AppProviders queryClient={createAppQueryClient({ retry: false })}>
+        <MemoryRouter initialEntries={['/admin']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    expect(
+      await screen.findByText('Analytics & Governance Dashboard', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect((await screen.findAllByText('42')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('71.4%').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Bengaluru Civic Demo Authority')).toBeInTheDocument();
+    expect(await screen.findByTestId('analytics-charts-mock')).toBeInTheDocument();
+
+    // CSV export button calls sanitized endpoint cleanly
+    URL.createObjectURL = vi.fn(() => 'blob:mock-csv');
+    URL.revokeObjectURL = vi.fn();
+    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    expect(await screen.findByText(/sanitized csv exported/i)).toBeInTheDocument();
+
+    // Invalid weights sum rejected client-side
+    const sevInput = await screen.findByLabelText(/severity weight/i);
+    fireEvent.change(sevInput, { target: { value: '0.9' } });
+    fireEvent.click(screen.getByRole('button', { name: /save configuration/i }));
+    expect(await screen.findByText(/weights must sum to 1\.0/i)).toBeInTheDocument();
+
+    // Restore valid weight and submit
+    fireEvent.change(sevInput, { target: { value: '0.4' } });
+    fireEvent.click(screen.getByRole('button', { name: /save configuration/i }));
+    await waitFor(() => {
+      expect(savedConfigCalls).toBe(1);
+    });
+  }, 15_000);
+
+  it('toggles upvote and displays priority breakdown on issue detail page', async () => {
+    let upvoted = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, user: SUPER_ADMIN }), { status: 200 }),
+          );
+        }
+        if (url.endsWith('/upvote') && init?.method === 'POST') {
+          upvoted = true;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                ok: true,
+                affectedCount: 3,
+                hasUpvoted: true,
+                priorityScore: 73,
+                priorityBreakdown: { severity: 75, impact: 85, affected: 50, time: 10, score: 73 },
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        if (url.includes('/issues/CC-2026-000099/comments')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: true, items: [] }), { status: 200 }),
+          );
+        }
+        if (url.includes('/issues/CC-2026-000099')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                ok: true,
+                issue: {
+                  ...ISSUE_DETAIL,
+                  affectedCount: upvoted ? 3 : 2,
+                  hasUpvoted: upvoted,
+                  priorityScore: upvoted ? 73 : 71,
+                },
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        if (url.includes('/notifications')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ ok: true, items: [], unreadCount: 0, page: 1, limit: 1, total: 0 }),
+              { status: 200 },
+            ),
+          );
+        }
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+      }),
+    );
+
+    render(
+      <AppProviders queryClient={createAppQueryClient({ retry: false })}>
+        <MemoryRouter initialEntries={['/issues/CC-2026-000099']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </AppProviders>,
+    );
+
+    expect(await screen.findByText(/priority score breakdown/i)).toBeInTheDocument();
+    const upvoteBtn = screen.getByRole('button', { name: /i'm affected too/i });
+    fireEvent.click(upvoteBtn);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /affected \(3\)/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+  }, 15_000);
+});
