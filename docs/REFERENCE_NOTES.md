@@ -1,0 +1,11 @@
+# Reference Repository Study Notes
+
+Short phase-by-phase notes recording ideas borrowed and changes made (zero code copied from AGPL/GPL repositories).
+
+## Phase 0 — Monorepo, Architecture & Licensing Foundations
+
+- **`mysociety/fixmystreet` (AGPLv3):** Studied its core product flow—pinpointing a location on a map, routing to a responsible authority from geographic boundaries, public issue pages, and Open311 interoperability. _Changed:_ No Perl/AGPL code used; building in TypeScript/MERN with explicit "no authority onboarded yet" fallback across India instead of assuming every municipality is integrated.
+- **`goldbergyoni/nodebestpractices` (CC-BY-SA-4.0):** Adopted separating Express `app.ts` from `server.ts` for clean Supertest usage, graceful `SIGTERM`/`SIGINT` shutdown, structured stdout JSON logs, non-root multi-stage Dockerfiles, and `npm ci`. _Changed:_ Enforced via npm workspaces + Vitest + TypeScript strict mode from day one.
+- **`practicajs/practica`:** Adopted component-oriented backend folder structure (`apps/api/src/modules/<component>`) where entry-points, services, and data-access stay separated. _Changed:_ Adapted to Mongoose repositories and a shared Zod workspace (`packages/shared`) instead of Prisma/Sequelize.
+- **`alan2207/bulletproof-react` (MIT):** Adopted feature-based frontend architecture (`apps/web/src/features/*`) and unidirectional imports enforced via `eslint-plugin-boundaries` so features cannot cross-import directly. _Changed:_ Tailored to React 19 + Vite 8 + TypeScript 6.0 flat ESLint config.
+- **`maplibre/maplibre-gl-js` (BSD-3-Clause) & `visgl/react-map-gl` (MIT):** Selected instead of `PaulLeCam/react-leaflet` (Hippocratic-2.1) for clean OSI licensing and WebGL performance on dense issue maps; paired with Protomaps/provider tiles instead of OSM's public tile server.
