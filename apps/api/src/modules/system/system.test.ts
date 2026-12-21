@@ -130,6 +130,11 @@ describe('System probes, middleware & error handling (Phase 1)', () => {
       nodeEnv: 'production',
       trustProxy: 1,
       logger: silentLogger,
+      authConfig: {
+        jwtAccessSecret: 'prod-test-access-secret-min-32-chars!!',
+        jwtRefreshSecret: 'prod-test-refresh-secret-min-32-chars!',
+        csrfSecret: 'prod-test-csrf-secret-min-32-chars!!!!',
+      },
       readinessCheckers: {
         checkMongo: () => Promise.reject(new Error('sensitive db string')),
         checkRedis: () => Promise.resolve('up'),

@@ -2,15 +2,26 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
+import type { CookieConfig } from './lib/cookies.js';
 import { AppError, notFound } from './lib/errors.js';
 import { logger as defaultLogger } from './lib/logger.js';
+import { MemoryMailer, type Mailer } from './lib/mailer.js';
 import { pingMongo } from './lib/mongo.js';
+import { createRequireAuth } from './middleware/auth.middleware.js';
+import { createCsrfMiddleware } from './middleware/csrf.middleware.js';
 import { createErrorMiddleware } from './middleware/error.middleware.js';
 import { createHttpLoggerMiddleware } from './middleware/httpLogger.middleware.js';
+import { createAuthRateLimiters } from './middleware/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middleware/requestId.middleware.js';
+import { sanitizeInputMiddleware } from './middleware/sanitize.middleware.js';
+import { createAdminAndRoleRoutes } from './modules/admin/admin.routes.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createAuthService, type AuthRuntimeConfig } from './modules/auth/auth.service.js';
 import { createApiSystemRouter, createSystemProbeRouter } from './modules/system/system.routes.js';
 import type { ReadinessCheckers } from './modules/system/system.service.js';
+import { createMeRouter } from './modules/users/me.routes.js';
 
 export interface CreateAppOptions {
   nodeEnv?: string | undefined;
@@ -19,6 +30,48 @@ export interface CreateAppOptions {
   readinessCheckers?: Partial<ReadinessCheckers> | undefined;
   logger?: Logger | undefined;
   enableHttpLogs?: boolean | undefined;
+  authConfig?: Partial<AuthRuntimeConfig> | undefined;
+  mailer?: Mailer | undefined;
+  redisClient?: Redis | null | undefined;
+  rateLimitConfig?:
+    | {
+        authMax?: number | undefined;
+        recoveryMax?: number | undefined;
+        windowMs?: number | undefined;
+      }
+    | undefined;
+}
+
+function resolveAuthConfig(
+  nodeEnv: string,
+  overrides?: Partial<AuthRuntimeConfig>,
+): AuthRuntimeConfig {
+  const isTest = nodeEnv === 'test';
+  const jwtAccessSecret =
+    overrides?.jwtAccessSecret ??
+    (isTest ? 'test-access-secret-minimum-32-characters!!' : undefined);
+  const jwtRefreshSecret =
+    overrides?.jwtRefreshSecret ??
+    (isTest ? 'test-refresh-secret-minimum-32-characters!' : undefined);
+  const csrfSecret =
+    overrides?.csrfSecret ?? (isTest ? 'test-csrf-secret-minimum-32-characters!!!' : undefined);
+
+  if (!jwtAccessSecret || !jwtRefreshSecret || !csrfSecret) {
+    throw new Error('Auth secrets must be explicitly configured outside test environment');
+  }
+
+  return {
+    jwtAccessSecret,
+    jwtRefreshSecret,
+    csrfSecret,
+    jwtAccessTtl: overrides?.jwtAccessTtl ?? '15m',
+    refreshDays: overrides?.refreshDays ?? 30,
+    appOrigin: overrides?.appOrigin ?? 'http://localhost:5173',
+    termsVersion: overrides?.termsVersion ?? '2026-12',
+    privacyVersion: overrides?.privacyVersion ?? '2026-12',
+    cookieSecure: overrides?.cookieSecure ?? nodeEnv === 'production',
+    cookieDomain: overrides?.cookieDomain,
+  };
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -28,6 +81,23 @@ export function createApp(options: CreateAppOptions = {}): Express {
     checkMongo: options.readinessCheckers?.checkMongo ?? pingMongo,
     checkRedis: options.readinessCheckers?.checkRedis ?? (() => Promise.resolve('down')),
   };
+
+  const authConfig = resolveAuthConfig(nodeEnv, options.authConfig);
+  const cookieConfig: CookieConfig = {
+    secure: authConfig.cookieSecure,
+    domain: authConfig.cookieDomain,
+    accessMaxAgeMs: 15 * 60 * 1000,
+    refreshMaxAgeMs: authConfig.refreshDays * 24 * 60 * 60 * 1000,
+  };
+  const mailer = options.mailer ?? new MemoryMailer();
+  const authService = createAuthService({ config: authConfig, mailer });
+  const requireAuth = createRequireAuth(authConfig.jwtAccessSecret);
+  const rateLimiters = createAuthRateLimiters({
+    redisClient: options.redisClient,
+    authMax: options.rateLimitConfig?.authMax ?? (nodeEnv === 'test' ? 100 : 30),
+    recoveryMax: options.rateLimitConfig?.recoveryMax ?? (nodeEnv === 'test' ? 100 : 10),
+    windowMs: options.rateLimitConfig?.windowMs,
+  });
 
   const app = express();
   app.disable('x-powered-by');
@@ -61,9 +131,26 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
   app.use(cookieParser());
   app.use(express.json({ limit: '100kb' }));
+  app.use(sanitizeInputMiddleware);
 
   app.use('/', createSystemProbeRouter({ readinessCheckers, environment: nodeEnv }));
-  app.use('/api/v1', createApiSystemRouter({ readinessCheckers, environment: nodeEnv }));
+
+  const apiV1 = express.Router();
+  apiV1.use(createApiSystemRouter({ readinessCheckers, environment: nodeEnv }));
+  apiV1.use(createCsrfMiddleware(authConfig.csrfSecret));
+  apiV1.use(
+    '/auth',
+    createAuthRouter({
+      authService,
+      cookieConfig,
+      requireAuth,
+      rateLimiters,
+    }),
+  );
+  apiV1.use('/me', createMeRouter({ requireAuth, cookieConfig }));
+  apiV1.use('/', createAdminAndRoleRoutes({ requireAuth }));
+
+  app.use('/api/v1', apiV1);
 
   app.use((_req, _res, next) => {
     next(notFound());

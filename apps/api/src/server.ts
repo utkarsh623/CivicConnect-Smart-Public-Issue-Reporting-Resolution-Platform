@@ -3,18 +3,38 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { createLogger } from './lib/logger.js';
+import { createSmtpMailer } from './lib/mailer.js';
 import { connectMongo, disconnectMongo, pingMongo } from './lib/mongo.js';
 import { connectRedis, createRedisClient, disconnectRedis, pingRedis } from './lib/redis.js';
 
 const env = loadEnv();
 const logger = createLogger(env.LOG_LEVEL);
 const redisClient = createRedisClient(env.REDIS_URL);
+const mailer = createSmtpMailer({
+  host: env.SMTP_HOST,
+  port: env.SMTP_PORT,
+  from: env.EMAIL_FROM,
+});
 
 const app = createApp({
   nodeEnv: env.NODE_ENV,
   corsOrigins: env.CORS_ORIGINS,
   trustProxy: env.TRUST_PROXY,
   logger,
+  mailer,
+  redisClient,
+  authConfig: {
+    jwtAccessSecret: env.JWT_ACCESS_SECRET,
+    jwtRefreshSecret: env.JWT_REFRESH_SECRET,
+    csrfSecret: env.CSRF_SECRET,
+    jwtAccessTtl: env.JWT_ACCESS_TTL,
+    refreshDays: env.JWT_REFRESH_DAYS,
+    appOrigin: env.APP_ORIGIN,
+    termsVersion: env.TERMS_VERSION,
+    privacyVersion: env.PRIVACY_VERSION,
+    cookieSecure: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+    cookieDomain: env.COOKIE_DOMAIN,
+  },
   readinessCheckers: {
     checkMongo: pingMongo,
     checkRedis: () => pingRedis(redisClient),
