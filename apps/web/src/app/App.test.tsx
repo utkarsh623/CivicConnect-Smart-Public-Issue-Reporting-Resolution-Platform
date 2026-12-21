@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppProviders, createAppQueryClient } from './providers';
+import { AppRoutes } from './router';
+import { setAppLanguage } from '../lib/i18n';
+
+function renderAt(initialRoute = '/') {
+  const queryClient = createAppQueryClient({ retry: false });
+  return render(
+    <AppProviders queryClient={queryClient}>
+      <MemoryRouter initialEntries={[initialRoute]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </AppProviders>,
+  );
+}
+
+describe('CivicConnect Web Phase 1 shell', () => {
+  beforeEach(async () => {
+    window.localStorage.clear();
+    document.documentElement.classList.remove('dark');
+    await setAppLanguage('en');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith('/meta')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                ok: true,
+                appName: 'CivicConnect',
+                tagline: 'Report. Track. Resolve.',
+                disclosure: 'Independent platform',
+                emergencyNotice: 'Call 112',
+                environment: 'development',
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+        if (url.endsWith('/ready')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                ok: true,
+                service: 'civicconnect-api',
+                checks: { mongo: 'up', redis: 'up' },
+                timestamp: new Date().toISOString(),
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+        return Promise.resolve(new Response(JSON.stringify({ ok: false }), { status: 404 }));
+      }),
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders honest disclosure, 112 emergency banner, and live proxy status', async () => {
+    renderAt('/');
+
+    expect(screen.getByRole('note')).toHaveTextContent(/not an official government service/i);
+    expect(screen.getByRole('region', { name: /emergency notice/i })).toHaveTextContent(/112/);
+
+    await waitFor(() => {
+      expect(screen.getByText('development')).toBeInTheDocument();
+    });
+    expect(screen.getAllByText('Connected')).toHaveLength(2);
+  });
+
+  it('switches language between English and Hindi and toggles dark theme', async () => {
+    renderAt('/');
+
+    const langBtn = screen.getByRole('button', { name: /switch language to hindi/i });
+    fireEvent.click(langBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'भारत के लिए पारदर्शी नागरिक समस्या रिपोर्टिंग' }),
+      ).toBeInTheDocument();
+    });
+
+    const themeBtn = screen.getByRole('button', { name: /switch to dark mode/i });
+    fireEvent.click(themeBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+
+  it('renders 404 view on unknown route and navigates placeholder routes', () => {
+    renderAt('/does-not-exist');
+    expect(screen.getByRole('heading', { name: /page not found/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: /explore issues/i }));
+    expect(screen.getByRole('heading', { name: /explore civic issues/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Report Issue' }));
+    expect(screen.getByRole('heading', { name: /report a civic issue/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: /about & privacy/i }));
+    expect(screen.getByRole('heading', { name: /about, transparency/i })).toBeInTheDocument();
+  });
+
+  it('shows degraded readiness, handles API failures with retry, and resets ErrorBoundary', async () => {
+    let failMeta = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith('/meta')) {
+          if (failMeta) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  ok: false,
+                  requestId: 'req-err-1',
+                  error: { code: 'BAD_GATEWAY', message: 'Proxy down' },
+                }),
+                { status: 502, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                ok: true,
+                appName: 'CivicConnect',
+                tagline: 'Report. Track. Resolve.',
+                disclosure: 'Independent platform',
+                emergencyNotice: 'Call 112',
+                environment: 'test',
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              ok: false,
+              service: 'civicconnect-api',
+              checks: { mongo: 'down', redis: 'down' },
+              timestamp: new Date().toISOString(),
+            }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }),
+    );
+
+    renderAt('/');
+
+    await waitFor(() => {
+      expect(screen.getByText(/could not reach api through the proxy/i)).toBeInTheDocument();
+    });
+
+    failMeta = false;
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Degraded (dependencies offline)')).toBeInTheDocument();
+    });
+    expect(screen.getAllByText('Offline')).toHaveLength(2);
+  });
+
+  it('catches render errors inside ErrorBoundary and supports reset', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let shouldThrow = true;
+    function ConditionalBomb() {
+      if (shouldThrow) {
+        throw new Error('boom');
+      }
+      return <p>Recovered cleanly</p>;
+    }
+
+    render(
+      <AppProviders queryClient={createAppQueryClient()}>
+        <ConditionalBomb />
+      </AppProviders>,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/something went wrong/i);
+    shouldThrow = false;
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+    expect(screen.getByText('Recovered cleanly')).toBeInTheDocument();
+    spy.mockRestore();
+  });
+});

@@ -1,0 +1,68 @@
+{
+  "app": {
+    "name": "CivicConnect",
+    "tagline": "Report. Track. Resolve.",
+    "skipToContent": "Skip to main content"
+  },
+  "banners": {
+    "emergency": "Emergency? Call 112 (India national emergency helpline) — do not wait for app triage.",
+    "independent": "Independent platform notice: CivicConnect is not an official government service. Official resolution tracking applies only where a local authority has onboarded."
+  },
+  "nav": {
+    "home": "Home",
+    "explore": "Explore Issues",
+    "report": "Report Issue",
+    "about": "About & Privacy",
+    "switchToHindi": "हिन्दी",
+    "switchToEnglish": "EN",
+    "themeLight": "Light",
+    "themeDark": "Dark"
+  },
+  "home": {
+    "heroTitle": "Transparent civic issue reporting for India",
+    "heroSubtitle": "Capture a photo, pin the location, track every status step, and verify when work is actually fixed.",
+    "ctaReport": "Report an Issue",
+    "ctaExplore": "Explore Public Map",
+    "workflowTitle": "How CivicConnect works",
+    "steps": {
+      "one": "1. Report with photo & GPS pin",
+      "two": "2. System checks duplicates & priority",
+      "three": "3. Onboarded team resolves with photo proof",
+      "four": "4. Citizen confirms or reopens"
+    },
+    "scopeNote": "Where no authority has onboarded yet, reports stay visible on the public map as an evidence-backed record."
+  },
+  "system": {
+    "title": "Platform Connectivity (Proxy Check)",
+    "loading": "Checking API & dependencies...",
+    "error": "Could not reach API through the proxy.",
+    "retry": "Retry",
+    "apiStatus": "API Status",
+    "environment": "Environment",
+    "mongo": "MongoDB",
+    "redis": "Redis",
+    "ready": "Ready",
+    "degraded": "Degraded (dependencies offline)",
+    "up": "Connected",
+    "down": "Offline"
+  },
+  "pages": {
+    "exploreTitle": "Explore Civic Issues",
+    "exploreSubtitle": "Interactive MapLibre map, clustering, and state/district filters arrive in Phase 5.",
+    "reportTitle": "Report a Civic Issue",
+    "reportSubtitle": "Guided 3-step photo, GPS pin, and offline-capable submission flow arrives in Phase 4.",
+    "aboutTitle": "About, Transparency & DPDP Privacy",
+    "aboutBody": "CivicConnect operates independently to help citizens document local infrastructure problems transparently. Personal contact details are kept minimal and excluded from public issue views.",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "The page you requested does not exist.",
+    "backHome": "Go back home"
+  },
+  "errors": {
+    "boundaryTitle": "Something went wrong",
+    "boundaryBody": "An unexpected UI error occurred. You can reload this view safely.",
+    "reload": "Try again"
+  },
+  "footer": {
+    "note": "CivicConnect — Independent civic-tech platform. Built for transparent accountability."
+  }
+}
