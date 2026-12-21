@@ -1,0 +1,143 @@
+import { z } from 'zod';
+import { issueCategorySchema, issueSeveritySchema } from '../constants/categories.js';
+import { issueStatusSchema } from '../constants/issueStatus.js';
+import type { roleSchema } from '../constants/roles.js';
+import {
+  lngLatTupleSchema,
+  type authorityPublicSummarySchema,
+  type routingStatusSchema,
+} from './geo.schema.js';
+
+export const LOCATION_SOURCES = ['GPS', 'MANUAL_PIN'] as const;
+export const locationSourceSchema = z.enum(LOCATION_SOURCES);
+export type LocationSource = z.infer<typeof locationSourceSchema>;
+
+export const ISSUE_VISIBILITIES = ['PUBLIC', 'HIDDEN_PENDING_REVIEW'] as const;
+export const issueVisibilitySchema = z.enum(ISSUE_VISIBILITIES);
+export type IssueVisibility = z.infer<typeof issueVisibilitySchema>;
+
+export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const allowedImageMimeSchema = z.enum(ALLOWED_IMAGE_MIME_TYPES);
+export type AllowedImageMime = z.infer<typeof allowedImageMimeSchema>;
+
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGES_PER_ISSUE = 3;
+
+export const signUploadSchema = z.object({
+  contentType: allowedImageMimeSchema,
+  sizeBytes: z.number().int().min(1).max(MAX_UPLOAD_BYTES),
+});
+export type SignUploadInput = z.infer<typeof signUploadSchema>;
+
+export const verifyUploadSchema = z.object({
+  objectKey: z
+    .string()
+    .trim()
+    .min(10)
+    .max(240)
+    .regex(/^issues\/[a-zA-Z0-9/_-]+\.(jpg|jpeg|png|webp)$/, 'Invalid upload object key'),
+});
+export type VerifyUploadInput = z.infer<typeof verifyUploadSchema>;
+
+export const issueImageRefSchema = z.object({
+  objectKey: z.string().trim().min(10).max(240),
+  url: z.string().min(1).max(500),
+  thumbUrl: z.string().min(1).max(500),
+  exifPresent: z.boolean().default(false),
+  takenAt: z.string().datetime().optional(),
+});
+export type IssueImageRef = z.infer<typeof issueImageRefSchema>;
+
+export const createIssueSchema = z.object({
+  title: z.string().trim().min(5, 'Title must be at least 5 characters').max(140),
+  description: z
+    .string()
+    .trim()
+    .min(15, 'Please describe the issue in at least 15 characters')
+    .max(3000),
+  category: issueCategorySchema,
+  severity: issueSeveritySchema.default('MEDIUM'),
+  coordinates: lngLatTupleSchema,
+  locationAccuracyM: z.number().min(0).max(50_000).optional(),
+  locationSource: locationSourceSchema,
+  address: z
+    .object({
+      locality: z.string().trim().max(120).optional(),
+      pincode: z
+        .string()
+        .trim()
+        .regex(/^[1-9][0-9]{5}$/, 'Enter a valid 6-digit Indian PIN code')
+        .optional()
+        .or(z.literal('')),
+    })
+    .default({}),
+  images: z.array(issueImageRefSchema).max(MAX_IMAGES_PER_ISSUE).default([]),
+  anonymousDisplay: z.boolean().default(false),
+});
+export type CreateIssueInput = z.infer<typeof createIssueSchema>;
+
+export const listIssuesQuerySchema = z.object({
+  state: z.string().trim().max(80).optional(),
+  district: z.string().trim().max(80).optional(),
+  city: z.string().trim().max(80).optional(),
+  category: issueCategorySchema.optional(),
+  status: issueStatusSchema.optional(),
+  severity: issueSeveritySchema.optional(),
+  q: z.string().trim().max(100).optional(),
+  sort: z.enum(['newest', 'priority', 'upvotes']).default('newest'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type ListIssuesQuery = z.infer<typeof listIssuesQuerySchema>;
+
+export interface PublicIssueSummary {
+  id: string;
+  publicId: string;
+  title: string;
+  description: string;
+  category: z.infer<typeof issueCategorySchema>;
+  severity: z.infer<typeof issueSeveritySchema>;
+  status: z.infer<typeof issueStatusSchema>;
+  location: {
+    type: 'Point';
+    coordinates: [number, number];
+  };
+  address: {
+    state: string | null;
+    district: string | null;
+    city: string | null;
+    locality: string | null;
+    pincode: string | null;
+  };
+  images: {
+    url: string;
+    thumbUrl: string;
+  }[];
+  routingStatus: z.infer<typeof routingStatusSchema>;
+  authority: z.infer<typeof authorityPublicSummarySchema> | null;
+  departmentName: string | null;
+  reporter: {
+    displayName: string;
+    isAnonymous: boolean;
+  };
+  affectedCount: number;
+  priorityScore: number;
+  slaDueAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IssueHistoryEntry {
+  id: string;
+  from: z.infer<typeof issueStatusSchema> | null;
+  to: z.infer<typeof issueStatusSchema>;
+  actorRole: z.infer<typeof roleSchema>;
+  remarks: string | null;
+  createdAt: string;
+}
+
+export interface PublicIssueDetail extends PublicIssueSummary {
+  locationSource: LocationSource;
+  locationAccuracyM: number | null;
+  history: IssueHistoryEntry[];
+}

@@ -198,15 +198,17 @@ export interface GeoUnitSummary {
   parentId: string | null;
 }
 
-export interface AuthorityPublicSummary {
-  id: string;
-  name: string;
-  type: AuthorityType;
-  stateName: string;
-  onboardingStatus: OnboardingStatus;
-  categories: string[];
-  defaultSlaHours: number;
-}
+export const authorityPublicSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: authorityTypeSchema,
+  stateName: z.string(),
+  onboardingStatus: onboardingStatusSchema,
+  categories: z.array(z.string()),
+  defaultSlaHours: z.number(),
+});
+
+export type AuthorityPublicSummary = z.infer<typeof authorityPublicSummarySchema>;
 
 export interface LocationResolutionResult {
   ok: true;
