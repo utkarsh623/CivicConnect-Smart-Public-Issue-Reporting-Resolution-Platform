@@ -9,11 +9,14 @@ import { AppError, notFound } from './lib/errors.js';
 import { logger as defaultLogger } from './lib/logger.js';
 import { MemoryMailer, type Mailer } from './lib/mailer.js';
 import { pingMongo } from './lib/mongo.js';
-import { createRequireAuth } from './middleware/auth.middleware.js';
+import { createOptionalAuth, createRequireAuth } from './middleware/auth.middleware.js';
 import { createCsrfMiddleware } from './middleware/csrf.middleware.js';
 import { createErrorMiddleware } from './middleware/error.middleware.js';
 import { createHttpLoggerMiddleware } from './middleware/httpLogger.middleware.js';
-import { createAuthRateLimiters } from './middleware/rateLimit.middleware.js';
+import {
+  createAuthRateLimiters,
+  createIssueRateLimiters,
+} from './middleware/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middleware/requestId.middleware.js';
 import { sanitizeInputMiddleware } from './middleware/sanitize.middleware.js';
 import { createAdminAndRoleRoutes } from './modules/admin/admin.routes.js';
@@ -24,8 +27,14 @@ import {
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService, type AuthRuntimeConfig } from './modules/auth/auth.service.js';
 import { createGeoAdminRouter, createGeoPublicRouter } from './modules/geo/geo.routes.js';
+import { createIssuesRouter } from './modules/issues/issue.routes.js';
 import { createApiSystemRouter, createSystemProbeRouter } from './modules/system/system.routes.js';
 import type { ReadinessCheckers } from './modules/system/system.service.js';
+import {
+  createMemoryStorageAdapter,
+  type ObjectStorageAdapter,
+} from './modules/uploads/storage.adapter.js';
+import { createUploadRouter } from './modules/uploads/upload.routes.js';
 import { createMeRouter } from './modules/users/me.routes.js';
 
 export interface CreateAppOptions {
@@ -37,11 +46,14 @@ export interface CreateAppOptions {
   enableHttpLogs?: boolean | undefined;
   authConfig?: Partial<AuthRuntimeConfig> | undefined;
   mailer?: Mailer | undefined;
+  storage?: ObjectStorageAdapter | undefined;
   redisClient?: Redis | null | undefined;
   rateLimitConfig?:
     | {
         authMax?: number | undefined;
         recoveryMax?: number | undefined;
+        issueCreateMax?: number | undefined;
+        uploadMax?: number | undefined;
         windowMs?: number | undefined;
       }
     | undefined;
@@ -95,12 +107,20 @@ export function createApp(options: CreateAppOptions = {}): Express {
     refreshMaxAgeMs: authConfig.refreshDays * 24 * 60 * 60 * 1000,
   };
   const mailer = options.mailer ?? new MemoryMailer();
+  const storage = options.storage ?? createMemoryStorageAdapter(authConfig.csrfSecret);
   const authService = createAuthService({ config: authConfig, mailer });
   const requireAuth = createRequireAuth(authConfig.jwtAccessSecret);
+  const optionalAuth = createOptionalAuth(authConfig.jwtAccessSecret);
   const rateLimiters = createAuthRateLimiters({
     redisClient: options.redisClient,
     authMax: options.rateLimitConfig?.authMax ?? (nodeEnv === 'test' ? 100 : 30),
     recoveryMax: options.rateLimitConfig?.recoveryMax ?? (nodeEnv === 'test' ? 100 : 10),
+    windowMs: options.rateLimitConfig?.windowMs,
+  });
+  const issueRateLimiters = createIssueRateLimiters({
+    redisClient: options.redisClient,
+    issueCreateMax: options.rateLimitConfig?.issueCreateMax ?? (nodeEnv === 'test' ? 100 : 20),
+    uploadMax: options.rateLimitConfig?.uploadMax ?? (nodeEnv === 'test' ? 200 : 60),
     windowMs: options.rateLimitConfig?.windowMs,
   });
 
@@ -155,6 +175,23 @@ export function createApp(options: CreateAppOptions = {}): Express {
   apiV1.use('/me', createMeRouter({ requireAuth, cookieConfig }));
   apiV1.use('/geo', createGeoPublicRouter());
   apiV1.use('/authorities', createAuthoritiesPublicRouter());
+  apiV1.use(
+    '/uploads',
+    createUploadRouter({
+      requireAuth,
+      storage,
+      signingSecret: authConfig.csrfSecret,
+      uploadLimiter: issueRateLimiters.upload,
+    }),
+  );
+  apiV1.use(
+    '/issues',
+    createIssuesRouter({
+      requireAuth,
+      optionalAuth,
+      issueCreateLimiter: issueRateLimiters.issueCreate,
+    }),
+  );
   apiV1.use('/admin/geo', createGeoAdminRouter({ requireAuth }));
   apiV1.use('/admin/authorities', createAuthoritiesAdminRouter({ requireAuth }));
   apiV1.use('/', createAdminAndRoleRoutes({ requireAuth }));

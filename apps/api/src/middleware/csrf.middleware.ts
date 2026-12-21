@@ -8,7 +8,9 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export function createCsrfMiddleware(csrfSecret: string) {
   return (req: Request, _res: Response, next: NextFunction): void => {
-    if (SAFE_METHODS.has(req.method.toUpperCase())) {
+    const method = req.method.toUpperCase();
+    // Presigned local PUT uploads authenticate via HMAC query signature rather than cookies
+    if (SAFE_METHODS.has(method) || (method === 'PUT' && req.path === '/uploads/direct')) {
       next();
       return;
     }

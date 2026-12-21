@@ -49,6 +49,27 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().min(3).default('CivicConnect <no-reply@civicconnect.example.in>'),
   TERMS_VERSION: z.string().min(1).default('2026-12'),
   PRIVACY_VERSION: z.string().min(1).default('2026-12'),
+  S3_ENDPOINT: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined))
+    .pipe(z.string().url('S3_ENDPOINT must be a valid URL').optional()),
+  S3_REGION: z.string().min(1).default('auto'),
+  S3_BUCKET: z.string().min(1).default('civicconnect-media'),
+  S3_ACCESS_KEY_ID: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  S3_SECRET_ACCESS_KEY: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  S3_PUBLIC_BASE_URL: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined))
+    .pipe(z.string().url('S3_PUBLIC_BASE_URL must be a valid URL').optional()),
+  S3_FORCE_PATH_STYLE: optionalBoolFromString,
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

@@ -120,18 +120,24 @@ describe('CivicConnect Web Phase 1 shell', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 
-  it('renders 404 view on unknown route and navigates placeholder routes', () => {
+  it('renders 404 view on unknown route and navigates placeholder routes', async () => {
     renderAt('/does-not-exist');
     expect(screen.getByRole('heading', { name: /page not found/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: /explore issues/i }));
-    expect(screen.getByRole('heading', { name: /explore civic issues/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /explore civic issues/i }, { timeout: 5000 }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: 'Report Issue' }));
-    expect(screen.getByRole('heading', { name: /report a civic issue/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /report a civic issue/i }, { timeout: 5000 }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: /about & privacy/i }));
-    expect(screen.getByRole('heading', { name: /about, transparency/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /about, transparency/i }),
+    ).toBeInTheDocument();
   });
 
   it('shows degraded readiness, handles API failures with retry, and resets ErrorBoundary', async () => {

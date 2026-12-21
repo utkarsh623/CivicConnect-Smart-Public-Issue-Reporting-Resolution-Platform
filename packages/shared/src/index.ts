@@ -12,4 +12,5 @@ export * from './constants/categories.js';
 export * from './schemas/api.schema.js';
 export * from './schemas/auth.schema.js';
 export * from './schemas/geo.schema.js';
+export * from './schemas/issue.schema.js';
 export * from './policies/rbac.policy.js';

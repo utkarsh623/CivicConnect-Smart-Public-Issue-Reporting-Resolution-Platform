@@ -137,7 +137,9 @@ describe('Web Jurisdiction & Authority Explorer (Phase 3)', () => {
       </AppProviders>,
     );
 
-    expect(await screen.findByText(/states \/ uts loaded: 1/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/states \/ uts loaded: 1/i, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /bengaluru \(demo active\)/i }));
     await waitFor(() => {

@@ -1,4 +1,10 @@
-import { rateLimit, type Options, type RateLimitRequestHandler } from 'express-rate-limit';
+import {
+  ipKeyGenerator,
+  rateLimit,
+  type Options,
+  type RateLimitRequestHandler,
+} from 'express-rate-limit';
+import type { Request } from 'express';
 import type { Redis } from 'ioredis';
 import { RedisStore, type RedisReply } from 'rate-limit-redis';
 
@@ -21,6 +27,7 @@ function buildLimiter(options: {
   limit: number;
   message: string;
   store?: RedisStore | undefined;
+  keyGenerator?: ((req: Request) => string) | undefined;
 }): RateLimitRequestHandler {
   const config: Partial<Options> = {
     windowMs: options.windowMs,
@@ -37,6 +44,9 @@ function buildLimiter(options: {
   };
   if (options.store) {
     config.store = options.store;
+  }
+  if (options.keyGenerator) {
+    config.keyGenerator = options.keyGenerator;
   }
   return rateLimit(config);
 }
@@ -66,6 +76,38 @@ export function createAuthRateLimiters(options: {
       limit: options.recoveryMax ?? 10,
       message: 'Too many password recovery attempts. Please try again later.',
       store: createStore(options.redisClient, 'rl:recovery:'),
+    }),
+  };
+}
+
+export interface IssueRateLimiters {
+  issueCreate: RateLimitRequestHandler;
+  upload: RateLimitRequestHandler;
+}
+
+export function createIssueRateLimiters(options: {
+  redisClient?: Redis | null | undefined;
+  issueCreateMax?: number | undefined;
+  uploadMax?: number | undefined;
+  windowMs?: number | undefined;
+}): IssueRateLimiters {
+  const dayMs = options.windowMs ?? 24 * 60 * 60 * 1000;
+  const uploadWindowMs = options.windowMs ?? 15 * 60 * 1000;
+
+  return {
+    issueCreate: buildLimiter({
+      windowMs: dayMs,
+      limit: options.issueCreateMax ?? 20,
+      message: 'Daily report limit reached. Please try again tomorrow.',
+      store: createStore(options.redisClient, 'rl:issue-create:'),
+      keyGenerator: (req) =>
+        req.authUser ? `user:${req.authUser.id}` : `ip:${ipKeyGenerator(req.ip ?? '127.0.0.1')}`,
+    }),
+    upload: buildLimiter({
+      windowMs: uploadWindowMs,
+      limit: options.uploadMax ?? 60,
+      message: 'Too many image upload requests. Please slow down.',
+      store: createStore(options.redisClient, 'rl:upload:'),
     }),
   };
 }
