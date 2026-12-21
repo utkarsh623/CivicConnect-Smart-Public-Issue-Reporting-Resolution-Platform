@@ -44,11 +44,23 @@ docker compose up --build
 Local endpoints once running:
 
 - Web UI: `http://localhost:5173`
-- API Health: `http://localhost:4000/health`
+- API Liveness & Readiness: `http://localhost:4000/health` & `http://localhost:4000/ready`
+- API Meta (proxied via Web `/api/v1/meta`): `http://localhost:4000/api/v1/meta`
 - Mailpit UI: `http://localhost:8025`
 - RustFS S3 Console: `http://localhost:9001` (`rustfsadmin` / `rustfsadmin`)
 - Prometheus: `http://localhost:9090`
 - Grafana: `http://localhost:3000` (`admin` / `admin`)
+
+### Local Run Without Docker (with MongoDB Atlas)
+
+If Docker Desktop is not installed yet, set `MONGO_URI` (your Atlas URI) and `REDIS_URL` in `.env` (never commit `.env`), then run in two terminals:
+
+```bash
+npm run dev:api
+npm run dev:web
+```
+
+_(In-memory integration and UI tests run without Docker via `npm run test:coverage`.)_
 
 ## Verification Commands
 
