@@ -29,6 +29,14 @@ describe('CivicConnect Web Phase 1 shell', () => {
       vi.fn((input: RequestInfo | URL) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: false, error: { code: 'UNAUTHORIZED' } }), {
+              status: 401,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }
         if (url.endsWith('/meta')) {
           return Promise.resolve(
             new Response(
@@ -117,6 +125,14 @@ describe('CivicConnect Web Phase 1 shell', () => {
       vi.fn((input: RequestInfo | URL) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: false, error: { code: 'UNAUTHORIZED' } }), {
+              status: 401,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }
         if (url.endsWith('/meta')) {
           if (failMeta) {
             return Promise.resolve(
