@@ -8,6 +8,8 @@ import {
   type BulkAssignIssuesInput,
   type ConfirmIssueInput,
   type CreateCommentInput,
+  type IssueStatus,
+  type NotificationEvent,
   type PolicyActor,
   type PublicComment,
   type PublicIssueDetail,
@@ -26,6 +28,21 @@ import { CommentModel, type CommentDocument } from './comment.model.js';
 import { IssueModel, type IssueDocument } from './issue.model.js';
 import { buildAuthorityMap, buildIssueDetailFromParts, toPublicSummary } from './issue.service.js';
 import { IssueHistoryModel } from './issueHistory.model.js';
+import {
+  findAuthorityManagerIds,
+  type NotificationDispatcher,
+} from '../notifications/notification.service.js';
+
+const STATUS_TO_EVENT: Partial<Record<IssueStatus, NotificationEvent>> = {
+  UNDER_REVIEW: 'issue.under_review',
+  ASSIGNED: 'issue.assigned',
+  IN_PROGRESS: 'issue.in_progress',
+  RESOLVED: 'issue.resolved',
+  CLOSED: 'issue.closed',
+  REOPENED: 'issue.reopened',
+  REJECTED: 'issue.rejected',
+  DUPLICATE: 'issue.duplicate',
+};
 
 export interface RequestMeta {
   ip: string;
@@ -72,6 +89,7 @@ export async function transitionIssueStatus(
   idOrPublicId: string,
   input: TransitionIssueStatusInput,
   meta: RequestMeta,
+  notifier?: NotificationDispatcher,
 ): Promise<PublicIssueDetail> {
   const issue = await findIssueByIdOrPublicId(idOrPublicId);
   const previousStatus = issue.status;
@@ -233,6 +251,32 @@ export async function transitionIssueStatus(
     IssueHistoryModel.find({ issueId: issue._id }).sort({ createdAt: 1 }).exec(),
   ]);
 
+  if (notifier) {
+    const event = STATUS_TO_EVENT[input.to];
+    if (event) {
+      const recipients: string[] = [];
+      if (issue.reportedBy.toString() !== actor.id) {
+        recipients.push(issue.reportedBy.toString());
+      }
+      if (issue.assignedTo && issue.assignedTo.toString() !== actor.id) {
+        recipients.push(issue.assignedTo.toString());
+      }
+      if (input.to === 'REOPENED' && issue.authorityId) {
+        recipients.push(...(await findAuthorityManagerIds(issue.authorityId.toString())));
+      }
+      await notifier.dispatch({
+        recipientUserIds: recipients,
+        issueId: issue._id.toString(),
+        issuePublicId: issue.publicId,
+        type: event,
+        title: `Status Updated (${input.to}): ${issue.publicId}`,
+        body: remarks || `"${issue.title}" moved from ${previousStatus} to ${input.to}.`,
+        sendEmail: input.to === 'RESOLVED' || input.to === 'REJECTED' || input.to === 'REOPENED',
+        rooms: issue.authorityId ? [`authority:${issue.authorityId.toString()}`] : [],
+      });
+    }
+  }
+
   return buildIssueDetailFromParts(issue, authMap, historyDocs, actor);
 }
 
@@ -241,6 +285,7 @@ export async function assignIssue(
   idOrPublicId: string,
   input: AssignIssueInput,
   meta: RequestMeta,
+  notifier?: NotificationDispatcher,
 ): Promise<PublicIssueDetail> {
   if (
     actor.role !== 'DEPARTMENT_MANAGER' &&
@@ -370,6 +415,23 @@ export async function assignIssue(
     IssueHistoryModel.find({ issueId: issue._id }).sort({ createdAt: 1 }).exec(),
   ]);
 
+  if (notifier) {
+    const recipients = [issue.reportedBy.toString()];
+    if (assignedToId) {
+      recipients.push(assignedToId.toString());
+    }
+    await notifier.dispatch({
+      recipientUserIds: recipients.filter((id) => id !== actor.id),
+      issueId: issue._id.toString(),
+      issuePublicId: issue.publicId,
+      type: 'issue.assigned',
+      title: `Issue Assigned: ${issue.publicId}`,
+      body: remarks,
+      sendEmail: Boolean(assignedToId),
+      rooms: [`authority:${authority._id.toString()}`],
+    });
+  }
+
   return buildIssueDetailFromParts(issue, authMap, historyDocs, actor);
 }
 
@@ -378,6 +440,7 @@ export async function confirmIssueResolution(
   idOrPublicId: string,
   input: ConfirmIssueInput,
   meta: RequestMeta,
+  notifier?: NotificationDispatcher,
 ): Promise<PublicIssueDetail> {
   return transitionIssueStatus(
     actor,
@@ -388,6 +451,7 @@ export async function confirmIssueResolution(
       resolutionImages: [],
     },
     meta,
+    notifier,
   );
 }
 
@@ -396,6 +460,7 @@ export async function reopenIssueByReporter(
   idOrPublicId: string,
   input: ReopenIssueInput,
   meta: RequestMeta,
+  notifier?: NotificationDispatcher,
 ): Promise<PublicIssueDetail> {
   if (input.attachments.length > 0) {
     verifyOwnedUploadKeys(actor.id, input.attachments);
@@ -423,6 +488,7 @@ export async function reopenIssueByReporter(
       resolutionImages: [],
     },
     meta,
+    notifier,
   );
 }
 

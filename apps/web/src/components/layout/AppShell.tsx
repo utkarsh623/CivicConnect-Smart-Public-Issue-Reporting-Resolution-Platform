@@ -10,10 +10,12 @@ export function AppShell({
   children,
   user = null,
   onLogout,
+  notificationSlot,
 }: {
   children: ReactNode;
   user?: PublicUser | null | undefined;
   onLogout?: (() => void) | undefined;
+  notificationSlot?: ReactNode | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const { theme, toggleTheme } = useTheme();
@@ -128,6 +130,7 @@ export function AppShell({
           </nav>
 
           <div className="flex items-center gap-2">
+            {notificationSlot}
             <button
               type="button"
               onClick={() => void setAppLanguage(isHindi ? 'en' : 'hi')}

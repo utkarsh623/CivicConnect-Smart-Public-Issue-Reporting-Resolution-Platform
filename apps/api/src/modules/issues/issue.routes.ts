@@ -31,6 +31,7 @@ import {
   getNearbyIssues,
   listPublicIssues,
 } from './issue.service.js';
+import type { NotificationDispatcher } from '../notifications/notification.service.js';
 import {
   assignIssue,
   confirmIssueResolution,
@@ -48,6 +49,7 @@ export function createIssuesRouter(options: {
   requireAuth: RequestHandler;
   optionalAuth: RequestHandler;
   issueCreateLimiter: RateLimitRequestHandler;
+  notifier?: NotificationDispatcher | undefined;
 }): Router {
   const router = Router();
 
@@ -70,7 +72,7 @@ export function createIssuesRouter(options: {
     async (req: Request, res: Response) => {
       if (!req.authUser) throw unauthorized();
       const body = (res.locals.validated as { body: CreateIssueInput }).body;
-      const issue = await createIssue(req.authUser, body, req.ip ?? 'unknown');
+      const issue = await createIssue(req.authUser, body, req.ip ?? 'unknown', options.notifier);
       res.status(201).json({ ok: true, issue });
     },
   );
@@ -116,10 +118,16 @@ export function createIssuesRouter(options: {
         params: { id: string };
         body: TransitionIssueStatusInput;
       };
-      const issue = await transitionIssueStatus(req.authUser, params.id, body, {
-        ip: req.ip ?? 'unknown',
-        userAgent: req.header('user-agent') ?? 'unknown',
-      });
+      const issue = await transitionIssueStatus(
+        req.authUser,
+        params.id,
+        body,
+        {
+          ip: req.ip ?? 'unknown',
+          userAgent: req.header('user-agent') ?? 'unknown',
+        },
+        options.notifier,
+      );
       res.status(200).json({ ok: true, issue });
     },
   );
@@ -134,10 +142,16 @@ export function createIssuesRouter(options: {
         params: { id: string };
         body: AssignIssueInput;
       };
-      const issue = await assignIssue(req.authUser, params.id, body, {
-        ip: req.ip ?? 'unknown',
-        userAgent: req.header('user-agent') ?? 'unknown',
-      });
+      const issue = await assignIssue(
+        req.authUser,
+        params.id,
+        body,
+        {
+          ip: req.ip ?? 'unknown',
+          userAgent: req.header('user-agent') ?? 'unknown',
+        },
+        options.notifier,
+      );
       res.status(200).json({ ok: true, issue });
     },
   );
@@ -152,10 +166,16 @@ export function createIssuesRouter(options: {
         params: { id: string };
         body: ConfirmIssueInput;
       };
-      const issue = await confirmIssueResolution(req.authUser, params.id, body, {
-        ip: req.ip ?? 'unknown',
-        userAgent: req.header('user-agent') ?? 'unknown',
-      });
+      const issue = await confirmIssueResolution(
+        req.authUser,
+        params.id,
+        body,
+        {
+          ip: req.ip ?? 'unknown',
+          userAgent: req.header('user-agent') ?? 'unknown',
+        },
+        options.notifier,
+      );
       res.status(200).json({ ok: true, issue });
     },
   );
@@ -170,10 +190,16 @@ export function createIssuesRouter(options: {
         params: { id: string };
         body: ReopenIssueInput;
       };
-      const issue = await reopenIssueByReporter(req.authUser, params.id, body, {
-        ip: req.ip ?? 'unknown',
-        userAgent: req.header('user-agent') ?? 'unknown',
-      });
+      const issue = await reopenIssueByReporter(
+        req.authUser,
+        params.id,
+        body,
+        {
+          ip: req.ip ?? 'unknown',
+          userAgent: req.header('user-agent') ?? 'unknown',
+        },
+        options.notifier,
+      );
       res.status(200).json({ ok: true, issue });
     },
   );

@@ -28,6 +28,11 @@ import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService, type AuthRuntimeConfig } from './modules/auth/auth.service.js';
 import { createGeoAdminRouter, createGeoPublicRouter } from './modules/geo/geo.routes.js';
 import { createIssuesRouter } from './modules/issues/issue.routes.js';
+import { createNotificationsRouter } from './modules/notifications/notification.routes.js';
+import {
+  createNotificationDispatcher,
+  type NotificationDispatcher,
+} from './modules/notifications/notification.service.js';
 import { createApiSystemRouter, createSystemProbeRouter } from './modules/system/system.routes.js';
 import type { ReadinessCheckers } from './modules/system/system.service.js';
 import {
@@ -47,6 +52,7 @@ export interface CreateAppOptions {
   authConfig?: Partial<AuthRuntimeConfig> | undefined;
   mailer?: Mailer | undefined;
   storage?: ObjectStorageAdapter | undefined;
+  notifier?: NotificationDispatcher | undefined;
   redisClient?: Redis | null | undefined;
   rateLimitConfig?:
     | {
@@ -108,6 +114,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   };
   const mailer = options.mailer ?? new MemoryMailer();
   const storage = options.storage ?? createMemoryStorageAdapter(authConfig.csrfSecret);
+  const notifier =
+    options.notifier ?? createNotificationDispatcher({ appOrigin: authConfig.appOrigin });
   const authService = createAuthService({ config: authConfig, mailer });
   const requireAuth = createRequireAuth(authConfig.jwtAccessSecret);
   const optionalAuth = createOptionalAuth(authConfig.jwtAccessSecret);
@@ -190,8 +198,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
       requireAuth,
       optionalAuth,
       issueCreateLimiter: issueRateLimiters.issueCreate,
+      notifier,
     }),
   );
+  apiV1.use('/notifications', createNotificationsRouter({ requireAuth }));
   apiV1.use('/admin/geo', createGeoAdminRouter({ requireAuth }));
   apiV1.use('/admin/authorities', createAuthoritiesAdminRouter({ requireAuth }));
   apiV1.use('/', createAdminAndRoleRoutes({ requireAuth }));

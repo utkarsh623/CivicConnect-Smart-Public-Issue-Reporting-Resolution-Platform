@@ -32,6 +32,10 @@ import { resolveLocationAndAuthority } from '../geo/geo.service.js';
 import { nextIssuePublicId } from './counter.model.js';
 import { IssueModel, type IssueDocument } from './issue.model.js';
 import { IssueHistoryModel, type IssueHistoryDocument } from './issueHistory.model.js';
+import {
+  findAuthorityManagerIds,
+  type NotificationDispatcher,
+} from '../notifications/notification.service.js';
 
 const SEVERITY_BASELINE: Record<IssueSeverity, number> = {
   LOW: 25,
@@ -116,6 +120,7 @@ export async function createIssue(
   actor: PolicyActor & { name: string },
   input: CreateIssueInput,
   ip: string,
+  notifier?: NotificationDispatcher,
 ): Promise<PublicIssueDetail> {
   if (!can(actor, 'issue:create')) {
     throw forbidden('Please verify your email before reporting an issue');
@@ -232,6 +237,23 @@ export async function createIssue(
   const authMap = new Map<string, AuthorityPublicSummary>();
   if (activeAuthority) {
     authMap.set(activeAuthority.id, activeAuthority);
+  }
+
+  if (notifier) {
+    const managerIds = activeAuthority ? await findAuthorityManagerIds(activeAuthority.id) : [];
+    const recipients = [actor.id, ...managerIds];
+    await notifier.dispatch({
+      recipientUserIds: recipients,
+      issueId: issue._id.toString(),
+      issuePublicId: issue.publicId,
+      type: 'issue.submitted',
+      title: `Issue Submitted: ${issue.publicId}`,
+      body: activeAuthority
+        ? `"${issue.title}" was submitted and routed to ${activeAuthority.name}.`
+        : `"${issue.title}" was recorded publicly (no local authority onboarded yet).`,
+      sendEmail: true,
+      rooms: activeAuthority ? [`authority:${activeAuthority.id}`] : [],
+    });
   }
 
   return buildIssueDetailFromParts(issue, authMap, [historyRow], actor);

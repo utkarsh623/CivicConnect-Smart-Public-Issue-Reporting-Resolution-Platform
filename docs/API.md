@@ -1,6 +1,6 @@
 # CivicConnect API Specification
 
-> Status: **Phase 6 — Workflow State Machine, Proof Photos, Comments & Authority Queue**
+> Status: **Phase 7 — Realtime Notifications, Email Queue & SLA Jobs**
 
 ## System & Probe Endpoints
 
@@ -91,3 +91,12 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `GET`  | `/api/v1/staff/queue`       | Staff / Manager / State / Super | Priority/SLA-sorted issue queue strictly scoped to authority/state            |
 | `GET`  | `/api/v1/staff/assignees`   | Staff / Manager / State / Super | Lists active staff & managers within caller's assignment scope                |
 | `POST` | `/api/v1/staff/bulk-assign` | Manager / State / Super + CSRF  | Bulk assigns up to 25 issues with per-issue result tracking (`403` for staff) |
+
+## Notifications (`/api/v1/notifications/*` + Socket.IO)
+
+| Method  | Path                             | Auth                   | Purpose                                                                  |
+| ------- | -------------------------------- | ---------------------- | ------------------------------------------------------------------------ |
+| `GET`   | `/api/v1/notifications`          | Authenticated          | Paginated caller notifications (`?unreadOnly=true`) + `unreadCount`      |
+| `PATCH` | `/api/v1/notifications/:id/read` | Authenticated (owner)  | Marks single notification read (`403` on IDOR attempt)                   |
+| `POST`  | `/api/v1/notifications/read-all` | Authenticated + CSRF   | Marks all caller's unread notifications read                             |
+| `WS`    | `/socket.io`                     | `cc_access` cookie JWT | Private server-assigned rooms (`user:`, `authority:`, `state:`, `role:`) |

@@ -2,10 +2,18 @@ import 'dotenv/config';
 import http from 'node:http';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
+import {
+  createBullMqEmailQueue,
+  createMemoryEmailQueue,
+  type EmailQueueService,
+} from './jobs/emailQueue.js';
+import { startScheduledJobs } from './jobs/sla.job.js';
 import { createLogger } from './lib/logger.js';
 import { createSmtpMailer } from './lib/mailer.js';
 import { connectMongo, disconnectMongo, pingMongo } from './lib/mongo.js';
 import { connectRedis, createRedisClient, disconnectRedis, pingRedis } from './lib/redis.js';
+import { createNotificationDispatcher } from './modules/notifications/notification.service.js';
+import { createRealtimeHub, type RealtimeHub } from './modules/notifications/socket.js';
 import {
   createMemoryStorageAdapter,
   createS3StorageAdapter,
@@ -33,6 +41,17 @@ const storage =
       })
     : createMemoryStorageAdapter(env.CSRF_SECRET);
 
+let realtimeHub: RealtimeHub | null = null;
+let emailQueue: EmailQueueService = createMemoryEmailQueue(mailer);
+let scheduledJobs: { stop: () => void } | null = null;
+let redisSubClient: ReturnType<typeof createRedisClient> | null = null;
+
+const dispatcher = createNotificationDispatcher({
+  appOrigin: env.APP_ORIGIN,
+  getRealtimeHub: () => realtimeHub,
+  getEmailQueue: () => emailQueue,
+});
+
 const app = createApp({
   nodeEnv: env.NODE_ENV,
   corsOrigins: env.CORS_ORIGINS,
@@ -40,6 +59,7 @@ const app = createApp({
   logger,
   mailer,
   storage,
+  notifier: dispatcher,
   redisClient,
   authConfig: {
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
@@ -77,6 +97,39 @@ async function start(): Promise<void> {
     }
   }
 
+  if (redisClient.status === 'ready') {
+    redisSubClient = redisClient.duplicate();
+    await redisSubClient.connect().catch(() => {
+      redisSubClient = null;
+    });
+    const parsedRedisUrl = new URL(env.REDIS_URL);
+    emailQueue = createBullMqEmailQueue({
+      connection: {
+        host: parsedRedisUrl.hostname,
+        port: Number(parsedRedisUrl.port || '6379'),
+        ...(parsedRedisUrl.password
+          ? { password: decodeURIComponent(parsedRedisUrl.password) }
+          : {}),
+        ...(parsedRedisUrl.username
+          ? { username: decodeURIComponent(parsedRedisUrl.username) }
+          : {}),
+        ...(parsedRedisUrl.protocol === 'rediss:' ? { tls: {} } : {}),
+        maxRetriesPerRequest: null,
+      },
+      mailer,
+    });
+  }
+
+  realtimeHub = createRealtimeHub({
+    httpServer: server,
+    corsOrigins: env.CORS_ORIGINS,
+    jwtAccessSecret: env.JWT_ACCESS_SECRET,
+    redisPubClient: redisClient.status === 'ready' ? redisClient : null,
+    redisSubClient,
+  });
+
+  scheduledJobs = startScheduledJobs({ dispatcher });
+
   server.listen(env.API_PORT, host, () => {
     logger.info({ port: env.API_PORT, env: env.NODE_ENV }, 'CivicConnect API started');
   });
@@ -91,10 +144,16 @@ async function shutdown(signal: string): Promise<void> {
   isShuttingDown = true;
   logger.info({ signal }, 'Graceful shutdown initiated');
 
+  scheduledJobs?.stop();
+  await Promise.allSettled([realtimeHub?.close(), emailQueue.close()]);
   await new Promise<void>((resolve) => {
     server.close(() => resolve());
   });
-  await Promise.allSettled([disconnectRedis(redisClient), disconnectMongo()]);
+  await Promise.allSettled([
+    disconnectRedis(redisSubClient),
+    disconnectRedis(redisClient),
+    disconnectMongo(),
+  ]);
   logger.info('Shutdown complete');
   process.exit(0);
 }

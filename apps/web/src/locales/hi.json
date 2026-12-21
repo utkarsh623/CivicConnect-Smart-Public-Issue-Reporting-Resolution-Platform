@@ -317,5 +317,16 @@
     "emptyQueue": "चुने गए फ़िल्टर के लिए आपकी कतार में कोई रिपोर्ट नहीं है।",
     "assigneeColumn": "असाइन किया गया",
     "slaColumn": "SLA देय"
+  },
+  "notifications": {
+    "bellLabel": "सूचनाएं ({{count}} अपठित)",
+    "title": "सूचनाएं",
+    "subtitle": "{{count}} अपठित सूचनाएं",
+    "unreadFilter": "केवल अपठित",
+    "markAllRead": "सभी को पढ़ा चिह्नित करें",
+    "markRead": "पढ़ा चिह्नित करें",
+    "newBadge": "नई",
+    "empty": "कोई नई सूचना नहीं है।",
+    "dismiss": "बंद करें"
   }
 }
