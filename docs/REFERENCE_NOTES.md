@@ -25,3 +25,9 @@ Short phase-by-phase notes recording ideas borrowed and changes made (zero code 
 
 - **`mysociety/fixmystreet` & `6aika/issue-reporting`:** Adopted the "pin → polygon lookup → responsible body" routing model. _Changed:_ Added explicit `onboardingStatus` (`LISTED` / `INVITED` / `ACTIVE`) and a `NO_AUTHORITY_ONBOARDED` state so areas without an onboarded authority stay honestly framed as a public advocacy map rather than implying official dispatch.
 - **India LGD (`lgdirectory.gov.in`, GODL-India) & MongoDB RFC 7946 `2dsphere`:** Stored official 36 State/UT LGD codes with explicit `source`, `sourceLicence`, and `version` fields, enforced counter-clockwise exterior polygon ring validation (`ringSignedArea` + `ensureCcwExteriorPolygonRings`) to avoid inverted spherical polygons, and used sparse `2dsphere` indexing on optional `Authority.coverage`.
+
+## Phase 4 — Signed Uploads, Privacy-First Media & Issue Reporting
+
+- **`goldbergyoni/nodebestpractices` & S3 Presigned Direct Uploads:** Avoided heavy API-process multipart streaming in favor of presigned `PUT` URLs (`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`) paired with a clean `ObjectStorageAdapter` memory fallback when S3 credentials are absent (so Dockerless local dev and Supertest run identically).
+- **`sharp` EXIF Privacy Pipeline:** Added post-upload `/uploads/verify` validation using raw magic-byte signatures plus `sharp` `.rotate()` without `.withMetadata()`, generating stripped `1600px` WebP and `400px` WebP thumbnails while deleting rejected raw uploads immediately.
+- **PWA / Low-Bandwidth India Reporting:** Combined client-side Canvas image resizing before upload, `localStorage` form drafts, and an explicit offline submission queue with automatic online recovery instead of silent failures on flaky 3G/4G connections.

@@ -1,6 +1,6 @@
 # CivicConnect API Specification
 
-> Status: **Phase 2 — Auth & RBAC**
+> Status: **Phase 4 — Signed Uploads & Issue Reporting**
 
 ## System & Probe Endpoints
 
@@ -35,6 +35,7 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | -------- | ------------------- | -------------------- | ----------------------------------------------------- |
 | `GET`    | `/api/v1/me`        | Authenticated        | Current user profile                                  |
 | `PATCH`  | `/api/v1/me`        | Authenticated + CSRF | Update `name` / `locale`                              |
+| `GET`    | `/api/v1/me/issues` | Authenticated        | Paginated list of issues reported by current user     |
 | `GET`    | `/api/v1/me/export` | Authenticated        | Export user profile & active sessions JSON            |
 | `DELETE` | `/api/v1/me`        | Authenticated + CSRF | Anonymize account, revoke all sessions, clear cookies |
 
@@ -62,3 +63,15 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `PATCH` | `/api/v1/admin/authorities/:id`                          | `STATE_ADMIN` (own state) / `SUPER_ADMIN` | Update onboarding status / coverage / SLA rules (audited)                                              |
 | `POST`  | `/api/v1/admin/authorities/:id/departments`              | `STATE_ADMIN` (own state) / `SUPER_ADMIN` | Add department under an authority                                                                      |
 | `GET`   | `/api/v1/admin/authorities/:id/departments`              | Staff / Manager / Admin                   | List active departments for an authority                                                               |
+
+## Media Uploads & Issue Reporting (`/api/v1/uploads/*`, `/api/v1/issues/*`)
+
+| Method | Path                        | Auth                                 | Purpose                                                                                             |
+| ------ | --------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `POST` | `/api/v1/uploads/sign`      | Verified user + CSRF + IP limit      | Returns presigned PUT URL & user-scoped `objectKey` (`<= 5 MB`, `jpeg`/`png`/`webp`)                |
+| `PUT`  | `/api/v1/uploads/direct`    | HMAC query sig (local dev/test only) | Direct upload sink when S3 credentials are absent; bypassed from CSRF cookie via signed query token |
+| `GET`  | `/api/v1/uploads/objects/*` | Public (local dev/test only)         | Serves sanitized WebP photos & thumbnails with `X-Content-Type-Options: nosniff`                    |
+| `POST` | `/api/v1/uploads/verify`    | Verified user + CSRF + owner prefix  | Magic-byte validation + `sharp` EXIF stripping & `1600px`/`400px` WebP transcoding                  |
+| `GET`  | `/api/v1/issues`            | Public                               | Paginated (`limit <= 50`), filtered, sorted issue list with reporter PII stripped                   |
+| `POST` | `/api/v1/issues`            | Verified user + CSRF + daily limit   | Creates issue with atomic `CC-YYYY-NNNNNN` ID, geo-routing, SLA due date, and `IssueHistory` entry  |
+| `GET`  | `/api/v1/issues/:id`        | Public (owner/mod for hidden)        | Full public issue detail + chronological `IssueHistory` timeline (accepts `_id` or `publicId`)      |
