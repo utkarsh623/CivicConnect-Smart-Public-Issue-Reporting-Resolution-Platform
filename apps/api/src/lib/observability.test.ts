@@ -9,7 +9,7 @@ import { RefreshTokenModel } from '../modules/auth/refreshToken.model.js';
 import { NotificationModel } from '../modules/notifications/notification.model.js';
 import { createMetricsBundle } from './metrics.js';
 import { connectMongo, disconnectMongo } from './mongo.js';
-import { initApiSentry } from './sentry.js';
+import { initApiSentry, scrubApiSentryEvent } from './sentry.js';
 
 describe('Phase 10 Observability — Prometheus /metrics, Sentry Init & Data Retention Job', () => {
   let mongoServer: MongoMemoryServer;
@@ -74,11 +74,41 @@ describe('Phase 10 Observability — Prometheus /metrics, Sentry Init & Data Ret
       .get('/metrics')
       .set('X-Metrics-Token', 'secret-prom-token-123');
     expect(headerOk.status).toBe(200);
+
+    // Default Node metrics & ObjectId cardinality normalization
+    const defaultMetrics = createMetricsBundle({ collectDefaults: true });
+    const openApp = createApp({ enableHttpLogs: false, metrics: defaultMetrics });
+    await request(openApp).get('/api/v1/issues/507f1f77bcf86cd799439011');
+    const openRes = await request(openApp).get('/metrics');
+    expect(openRes.status).toBe(200);
+    expect(openRes.text).toContain('civicconnect_process_resident_memory_bytes');
+    expect(openRes.text).not.toContain('507f1f77bcf86cd799439011');
   });
 
-  it('keeps Sentry opt-in when DSN is absent', () => {
+  it('keeps Sentry opt-in when DSN is absent and scrubs PII fields in beforeSend', () => {
     expect(initApiSentry({ dsn: undefined, environment: 'test' })).toBe(false);
     expect(initApiSentry({ dsn: '', environment: 'test' })).toBe(false);
+
+    const scrubbed = scrubApiSentryEvent({
+      request: {
+        cookies: { cc_access: 'secret' },
+        headers: {
+          authorization: 'Bearer secret',
+          cookie: 'cc_access=secret',
+          'x-csrf-token': 'csrf',
+          'x-request-id': 'req-1',
+        },
+      },
+      user: { id: 'u1', email: 'secret@example.in', ip_address: '1.2.3.4' },
+    });
+    expect(scrubbed.request?.cookies).toBeUndefined();
+    expect(scrubbed.request?.headers?.authorization).toBeUndefined();
+    expect(scrubbed.request?.headers?.cookie).toBeUndefined();
+    expect(scrubbed.request?.headers?.['x-csrf-token']).toBeUndefined();
+    expect(scrubbed.request?.headers?.['x-request-id']).toBe('req-1');
+    expect(scrubbed.user?.email).toBeUndefined();
+    expect(scrubbed.user?.ip_address).toBeUndefined();
+    expect(scrubbed.user?.id).toBe('u1');
   });
 
   it('purges expired tokens and >90d read notifications while keeping active/unread rows', async () => {
