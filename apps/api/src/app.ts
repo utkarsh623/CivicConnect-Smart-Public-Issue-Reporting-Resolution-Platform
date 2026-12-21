@@ -34,6 +34,8 @@ import {
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService, type AuthRuntimeConfig } from './modules/auth/auth.service.js';
 import { createGeoAdminRouter, createGeoPublicRouter } from './modules/geo/geo.routes.js';
+import { createOpen311Router } from './modules/interop/open311.routes.js';
+import { OPENAPI_SPEC } from './modules/interop/openapi.js';
 import { createIssuesRouter } from './modules/issues/issue.routes.js';
 import {
   createAbuseReportsRouter,
@@ -273,6 +275,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
   apiV1.use('/analytics', createPublicAnalyticsRouter({ redisClient: options.redisClient }));
   apiV1.use('/admin/analytics', createAdminAnalyticsRouter({ requireAuth }));
   apiV1.use('/admin/config', createAdminConfigRouter({ requireAuth }));
+  apiV1.get('/openapi.json', (_req, res) => {
+    res.status(200).json(OPENAPI_SPEC);
+  });
+  apiV1.use('/open311/v2', createOpen311Router());
   apiV1.use('/notifications', createNotificationsRouter({ requireAuth }));
   apiV1.use('/admin/geo', createGeoAdminRouter({ requireAuth }));
   apiV1.use('/admin/authorities', createAuthoritiesAdminRouter({ requireAuth }));

@@ -124,3 +124,12 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `POST` | `/api/v1/reports`                 | Authenticated + CSRF        | Flags an `ISSUE` or `COMMENT` for abuse (`409` on duplicate pending flag by same user; audited)                 |
 | `GET`  | `/api/v1/moderation/queue`        | `MODERATOR` / `SUPER_ADMIN` | Paginated abuse report queue (`?status=PENDING`, etc.)                                                          |
 | `POST` | `/api/v1/moderation/:id/decision` | `MODERATOR` / `SUPER_ADMIN` | `DISMISS`, `HIDE_CONTENT` (hides issue / removes comment), `RESTORE_CONTENT`, `SUSPEND_USER` (revokes sessions) |
+
+## Interoperability & OpenAPI (`Phase 12a`)
+
+| Method | Path                                   | Auth   | Purpose                                                                           |
+| ------ | -------------------------------------- | ------ | --------------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/openapi.json`                 | Public | Machine-readable OpenAPI 3.1.0 specification                                      |
+| `GET`  | `/api/v1/open311/v2/services.json`     | Public | Open311 GeoReport v2 service codes (9 civic categories)                           |
+| `GET`  | `/api/v1/open311/v2/requests.json`     | Public | Read-only Open311 public requests (`status=open\|closed`, `service_code`, no PII) |
+| `GET`  | `/api/v1/open311/v2/requests/:id.json` | Public | Single public Open311 request (`404` when hidden or missing)                      |
