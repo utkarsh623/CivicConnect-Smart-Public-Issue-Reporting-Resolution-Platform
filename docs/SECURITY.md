@@ -1,6 +1,6 @@
 # CivicConnect Security Architecture & Threat Model
 
-> Status: **Phases 0–7 Controls Active** — final STRIDE threat model and OWASP Top 10 mapping completed in Phase 9.
+> Status: **Phases 0–8 Controls Active** — final STRIDE threat model and OWASP Top 10 mapping completed in Phase 9.
 
 ## Baseline Controls Active in Phase 0
 
@@ -38,6 +38,13 @@
 - **Notification IDOR Protection:** `PATCH /api/v1/notifications/:id/read` verifies `doc.userId === req.authUser.id` (`403` otherwise).
 - **Safe Email Rendering:** `renderNotificationEmail` HTML-escapes all dynamic text fields, appends the honest independent-platform/112 disclosure and preference notice, and retries transient failures with exponential backoff.
 
-## Planned Controls (Phases 8–9)
+## Controls Implemented in Phase 8 (Smart Features & Analytics)
+
+- **Upvote Abuse & Integrity:** Per-user minute rate limit (`upvoteLimiter`), email-verified gate (`issue:upvote`), and unique compound MongoDB index `{ issueId: 1, userId: 1 }`.
+- **Non-Destructive Duplicate Handling:** Automated duplicate detection never drops or auto-merges reports; human confirmation transitions via the state machine and merges distinct upvotes atomically.
+- **Analytics Scope Isolation:** `DEPARTMENT_MANAGER` is locked to `actor.authorityId`, `STATE_ADMIN` to `actor.state`, and citizens/staff receive `403`. Scoring config updates require `SUPER_ADMIN` and write `SCORING_CONFIG_UPDATED` audit logs.
+- **CSV Formula-Injection Defense:** `/api/v1/admin/analytics/export.csv` neutralizes cells beginning with `=`, `+`, `-`, `@`, `\t`, or `\r`, strips reporter PII, and sets `X-Content-Type-Options: nosniff`.
+
+## Planned Controls (Phase 9)
 
 - Redis-backed distributed rate limits, Helmet CSP for external tile/storage hosts, PII log redaction, CAPTCHA, and moderation queue.

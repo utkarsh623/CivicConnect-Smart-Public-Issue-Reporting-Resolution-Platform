@@ -26,6 +26,7 @@ Every external template, asset, dataset, or code snippet reused in CivicConnect 
 | --------------------- | ------------------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
 | MapLibre GL JS 6.23.0 | https://github.com/maplibre/maplibre-gl-js | BSD-3-Clause                                                      | Interactive WebGL map, clustering, heatmaps & pin picker (`apps/web`) |
 | OpenFreeMap (Liberty) | https://openfreemap.org                    | MIT stack; `© OpenFreeMap © OpenMapTiles Data from OpenStreetMap` | Default dev/MVP vector style URL (`VITE_MAP_TILE_STYLE_URL`)          |
+| Recharts 3.11.3       | https://github.com/recharts/recharts       | MIT                                                               | Lazy-loaded analytics trend & category charts (`apps/web`)            |
 
 ## Container Images Used in Local Dev / Infra
 
