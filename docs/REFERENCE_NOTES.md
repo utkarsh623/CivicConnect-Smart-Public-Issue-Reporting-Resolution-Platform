@@ -67,3 +67,8 @@ Short phase-by-phase notes recording ideas borrowed and changes made (zero code 
 - Updated `README.md` and `docs/ARCHITECTURE.md` with final verified benchmarks (zero fabricated pilot numbers).
 - Audited every Master Build Prompt launch checklist item honestly in `docs/LAUNCH_CHECKLIST.md`, clearly separating code-verified items from external actions requiring hosting credentials, domain setup, legal counsel, or a real pilot.
 - Prepared `docs/PILOT_AND_DEMO.md` with a real pilot metrics template (`[TBD]`), 5-minute demo script, and Phase 12 backlog.
+
+## Phase 12a — Open311 GeoReport v2, OpenAPI 3.1 & Authority Onboarding Kit
+
+- **`open311.org` GeoReport v2 spec (no external code copied):** Built read-only JSON interoperability endpoints (`/open311/v2/services.json`, `/requests.json`, `/requests/:id.json`) mapping MongoDB `[lng, lat]` GeoJSON accurately to Open311's explicit `lat`/`long` fields with zero PII leakage and `visibility: 'PUBLIC'` filtering.
+- Published `/api/v1/openapi.json` (OpenAPI 3.1.0) and `docs/AUTHORITY_ONBOARDING.md`.
