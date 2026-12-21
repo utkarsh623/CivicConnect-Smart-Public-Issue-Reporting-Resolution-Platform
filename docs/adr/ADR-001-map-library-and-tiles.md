@@ -12,9 +12,9 @@
 
 ## Decision
 
-1. **Map Library:** Use **`maplibre-gl`** (`BSD-3-Clause`) with **`react-map-gl`** (`MIT`) instead of `react-leaflet`. Both licenses are OSI-approved, and MapLibre renders large clustered datasets and heat layers natively in WebGL.
+1. **Map Library:** Use **`maplibre-gl`** (`6.23.0`, `BSD-3-Clause`) directly inside thin React components (instead of `react-leaflet`'s Hippocratic License or an extra `react-map-gl` wrapper) for zero non-OSI license ambiguity, clean React 19 compatibility, explicit v6 Vite worker bundling (`?worker&url`), and native WebGL clustering/heatmaps.
 2. **Tile Provider:**
-   - **Local / Dev / Early MVP:** Use MapLibre demo tiles locally and **MapTiler** (5,000 sessions / 100k API requests/mo non-commercial) or **Stadia Maps** (200k credits/mo non-commercial) behind a configurable `VITE_MAP_TILE_STYLE_URL` env var.
+   - **Local / Dev / Early MVP:** Default to **OpenFreeMap Liberty** (`https://tiles.openfreemap.org/styles/liberty`, OpenMapTiles + OpenStreetMap data, no API key/tracking) or MapLibre demo tiles via configurable `VITE_MAP_TILE_STYLE_URL`; also swappable to MapTiler or Stadia Maps.
    - **Production / Public Launch:** Host a **Protomaps** India `.pmtiles` extract on Cloudflare R2 (zero per-seat tile API lock-in, egress-free on R2, OpenStreetMap ODbL attribution retained).
 
 ## Consequences

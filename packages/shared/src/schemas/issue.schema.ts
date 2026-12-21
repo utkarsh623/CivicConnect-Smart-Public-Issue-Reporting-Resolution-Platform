@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { issueCategorySchema, issueSeveritySchema } from '../constants/categories.js';
+import {
+  isWithinIndiaBounds,
+  issueCategorySchema,
+  issueSeveritySchema,
+} from '../constants/categories.js';
 import { issueStatusSchema } from '../constants/issueStatus.js';
 import type { roleSchema } from '../constants/roles.js';
 import {
@@ -76,6 +80,33 @@ export const createIssueSchema = z.object({
 });
 export type CreateIssueInput = z.infer<typeof createIssueSchema>;
 
+export const bboxStringSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => {
+      const parts = val.split(',').map((p) => Number(p.trim()));
+      if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return false;
+      const [minLng, minLat, maxLng, maxLat] = parts as [number, number, number, number];
+      return (
+        minLng >= -180 &&
+        maxLng <= 180 &&
+        minLat >= -90 &&
+        maxLat <= 90 &&
+        minLng < maxLng &&
+        minLat < maxLat
+      );
+    },
+    {
+      message: 'bbox must be "minLng,minLat,maxLng,maxLat" with min < max and valid coordinates',
+    },
+  );
+
+export function parseBboxString(val: string): [number, number, number, number] {
+  const parts = val.split(',').map((p) => Number(p.trim()));
+  return [parts[0] ?? 68, parts[1] ?? 6, parts[2] ?? 98, parts[3] ?? 38];
+}
+
 export const listIssuesQuerySchema = z.object({
   state: z.string().trim().max(80).optional(),
   district: z.string().trim().max(80).optional(),
@@ -83,12 +114,45 @@ export const listIssuesQuerySchema = z.object({
   category: issueCategorySchema.optional(),
   status: issueStatusSchema.optional(),
   severity: issueSeveritySchema.optional(),
+  bbox: bboxStringSchema.optional(),
   q: z.string().trim().max(100).optional(),
   sort: z.enum(['newest', 'priority', 'upvotes']).default('newest'),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export type ListIssuesQuery = z.infer<typeof listIssuesQuerySchema>;
+
+export const mapIssuesQuerySchema = z.object({
+  bbox: bboxStringSchema.optional(),
+  zoom: z.coerce.number().min(0).max(22).default(5),
+  state: z.string().trim().max(80).optional(),
+  district: z.string().trim().max(80).optional(),
+  city: z.string().trim().max(80).optional(),
+  category: issueCategorySchema.optional(),
+  status: issueStatusSchema.optional(),
+  severity: issueSeveritySchema.optional(),
+  mode: z.enum(['auto', 'heat']).default('auto'),
+  limit: z.coerce.number().int().min(1).max(500).default(250),
+});
+export type MapIssuesQuery = z.infer<typeof mapIssuesQuerySchema>;
+
+export const nearbyIssuesQuerySchema = z
+  .object({
+    lng: z.coerce.number().min(-180).max(180),
+    lat: z.coerce.number().min(-90).max(90),
+    radius: z.coerce.number().min(50).max(50_000).default(2000),
+    category: issueCategorySchema.optional(),
+    status: issueStatusSchema.optional(),
+    severity: issueSeveritySchema.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .refine((data) => isWithinIndiaBounds(data.lng, data.lat), {
+    message:
+      'Coordinates must be [longitude, latitude] inside India bounds (lng 68..98, lat 6..38)',
+    path: ['lng'],
+  });
+export type NearbyIssuesQuery = z.infer<typeof nearbyIssuesQuerySchema>;
 
 export interface PublicIssueSummary {
   id: string;
@@ -140,4 +204,49 @@ export interface PublicIssueDetail extends PublicIssueSummary {
   locationSource: LocationSource;
   locationAccuracyM: number | null;
   history: IssueHistoryEntry[];
+}
+
+export interface MapClusterFeature {
+  type: 'cluster';
+  id: string;
+  coordinates: [number, number];
+  count: number;
+  dominantCategory: z.infer<typeof issueCategorySchema>;
+}
+
+export interface MapPointFeature {
+  type: 'point';
+  id: string;
+  publicId: string;
+  title: string;
+  category: z.infer<typeof issueCategorySchema>;
+  severity: z.infer<typeof issueSeveritySchema>;
+  status: z.infer<typeof issueStatusSchema>;
+  coordinates: [number, number];
+  city: string | null;
+  routingStatus: z.infer<typeof routingStatusSchema>;
+}
+
+export interface MapIssuesResponse {
+  ok: true;
+  mode: 'clusters' | 'points' | 'heat';
+  zoom: number;
+  totalInBbox: number;
+  capped: boolean;
+  cellSizeDeg: number | null;
+  items: (MapClusterFeature | MapPointFeature)[];
+}
+
+export interface NearbyIssueItem extends PublicIssueSummary {
+  distanceM: number;
+}
+
+export interface NearbyIssuesResponse {
+  ok: true;
+  center: [number, number];
+  radiusM: number;
+  page: number;
+  limit: number;
+  total: number;
+  items: NearbyIssueItem[];
 }

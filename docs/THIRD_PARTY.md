@@ -20,6 +20,13 @@ Every external template, asset, dataset, or code snippet reused in CivicConnect 
 | Government of India Local Government Directory (LGD) | https://lgdirectory.gov.in       | GODL-India (Government Open Data License - India) | Official State/UT codes (`1`–`38`) and administrative hierarchy metadata in `geo_units` |
 | Data{Meet} Community India Maps (reference)          | https://github.com/datameet/maps | CC-BY                                             | Referenced format/boundary standard for future full District/Ward GeoJSON imports       |
 
+## Map Tiles & Frontend Map Engine
+
+| Name                  | URL                                        | License / Attribution                                             | Usage in CivicConnect                                                 |
+| --------------------- | ------------------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
+| MapLibre GL JS 6.23.0 | https://github.com/maplibre/maplibre-gl-js | BSD-3-Clause                                                      | Interactive WebGL map, clustering, heatmaps & pin picker (`apps/web`) |
+| OpenFreeMap (Liberty) | https://openfreemap.org                    | MIT stack; `© OpenFreeMap © OpenMapTiles Data from OpenStreetMap` | Default dev/MVP vector style URL (`VITE_MAP_TILE_STYLE_URL`)          |
+
 ## Container Images Used in Local Dev / Infra
 
 | Image                     | License / Source           | Notes                                                        |

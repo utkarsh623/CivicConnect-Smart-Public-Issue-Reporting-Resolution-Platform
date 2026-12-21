@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ISSUE_CATEGORIES } from '@civicconnect/shared';
 import { fetchGeoUnits, fetchPublicAuthorities, resolveCoordinates } from '../api/geoApi';
 
-export function JurisdictionExplorerPage() {
+export function JurisdictionExplorerPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation();
   const [lng, setLng] = useState('77.5946');
   const [lat, setLat] = useState('12.9716');
@@ -69,17 +69,25 @@ export function JurisdictionExplorerPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <h1 className="text-2xl font-bold">{t('pages.exploreTitle')}</h1>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-          {t('pages.exploreSubtitle')}
-        </p>
-        {statesQuery.data && (
-          <p className="mt-2 text-xs text-slate-500">
+      {embedded ? (
+        statesQuery.data && (
+          <p className="text-xs text-slate-500">
             {t('geo.statesCount')}: {statesQuery.data.length}
           </p>
-        )}
-      </section>
+        )
+      ) : (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+          <h1 className="text-2xl font-bold">{t('pages.exploreTitle')}</h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            {t('pages.exploreSubtitle')}
+          </p>
+          {statesQuery.data && (
+            <p className="mt-2 text-xs text-slate-500">
+              {t('geo.statesCount')}: {statesQuery.data.length}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center gap-2">

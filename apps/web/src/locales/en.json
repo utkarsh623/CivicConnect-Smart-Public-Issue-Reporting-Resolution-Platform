@@ -99,7 +99,7 @@
   },
   "pages": {
     "exploreTitle": "Explore Civic Issues",
-    "exploreSubtitle": "Check jurisdiction and onboarded authority coverage across India. Interactive MapLibre map arrives in Phase 5.",
+    "exploreSubtitle": "Browse clustered civic reports across India, switch to heatmap view, search near your location, and verify local authority coverage.",
     "reportTitle": "Report a Civic Issue",
     "reportSubtitle": "Report local issues in 3 quick steps with client-side photo compression, GPS pin lookup, and offline draft support.",
     "publicIssuesTitle": "Public Civic Issues",
@@ -237,5 +237,32 @@
   },
   "footer": {
     "note": "CivicConnect — Independent civic-tech platform. Built for transparent accountability."
+  },
+  "map": {
+    "viewMap": "Map view",
+    "viewList": "List view",
+    "layerClusters": "Clusters",
+    "layerHeatmap": "Heatmap",
+    "nearMe": "Near me",
+    "shareLink": "Share link",
+    "linkCopied": "Link copied",
+    "jumpCityLabel": "Jump to city",
+    "allIndia": "All India",
+    "statusFilterLabel": "Status",
+    "radiusLabel": "Nearby radius",
+    "inViewportCount": "{{count}} reports in map view",
+    "modeClustersLabel": "Server-clustered",
+    "modePointsLabel": "Individual pins",
+    "modeHeatLabel": "Hotspot density",
+    "cappedNotice": "Showing top capped items — zoom in to inspect every pin",
+    "loadingMap": "Loading interactive map...",
+    "exploreMapLabel": "Interactive civic issues map",
+    "pinPickerLabel": "Report location pin map",
+    "pinPickerHint": "Click the map or drag the pin to place the exact issue location.",
+    "webglFallbackTitle": "Interactive WebGL map unavailable on this browser/device",
+    "webglFallbackBody": "You can still browse clustered counts, jump by city preset, or enter exact [longitude, latitude] coordinates.",
+    "clusterIssuesLabel": "reports in cluster",
+    "nearbyResultsTitle": "{{count}} reports within {{radiusKm}} km",
+    "openFullList": "Open full paginated public list"
   }
 }

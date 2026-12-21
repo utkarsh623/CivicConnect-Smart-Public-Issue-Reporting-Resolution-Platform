@@ -10,7 +10,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
@@ -33,6 +33,11 @@ import {
   uploadAndVerifyIssuePhoto,
 } from '../api/issuesApi';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
+import { INDIA_CITY_PRESETS } from '../lib/mapConfig';
+
+const LocationPinMap = lazy(() =>
+  import('../components/LocationPinMap').then((m) => ({ default: m.LocationPinMap })),
+);
 import { compressIssueImage } from '../lib/imageCompress';
 import {
   clearDraft,
@@ -640,6 +645,53 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
             </div>
 
             {gpsNotice && <p className="text-xs text-amber-800 dark:text-amber-300">{gpsNotice}</p>}
+
+            <div>
+              <label htmlFor="report-city-jump" className="block text-xs font-medium">
+                {t('map.jumpCityLabel')}
+              </label>
+              <select
+                id="report-city-jump"
+                defaultValue=""
+                onChange={(e) => {
+                  const preset = INDIA_CITY_PRESETS.find((c) => c.name === e.target.value);
+                  if (preset) {
+                    applyPreset(String(preset.lng), String(preset.lat));
+                  }
+                }}
+                className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+              >
+                <option value="">{t('map.allIndia')}</option>
+                {INDIA_CITY_PRESETS.map((city) => (
+                  <option key={city.name} value={city.name}>
+                    {city.name}, {city.state}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <Suspense
+              fallback={
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950">
+                  {t('map.loadingMap')}
+                </div>
+              }
+            >
+              <LocationPinMap
+                lng={Number.isFinite(Number(draft.lng)) ? Number(draft.lng) : 77.5946}
+                lat={Number.isFinite(Number(draft.lat)) ? Number(draft.lat) : 12.9716}
+                onChange={(nextLng, nextLat) => {
+                  setDraft((prev) => ({
+                    ...prev,
+                    lng: String(nextLng),
+                    lat: String(nextLat),
+                    locationSource: 'MANUAL_PIN',
+                    locationAccuracyM: null,
+                  }));
+                  void runCoverageLookup(nextLng, nextLat, draft.category);
+                }}
+              />
+            </Suspense>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>

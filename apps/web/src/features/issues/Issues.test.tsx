@@ -7,6 +7,14 @@ import type { PublicIssueDetail, PublicIssueSummary } from '@civicconnect/shared
 import { AppProviders, createAppQueryClient } from '../../app/providers';
 import { AppRoutes } from '../../app/router';
 import { setAppLanguage } from '../../lib/i18n';
+import { compressIssueImage } from './lib/imageCompress';
+import {
+  clearDraft,
+  enqueueOfflineReport,
+  loadDraft,
+  loadQueuedReports,
+  removeQueuedReport,
+} from './lib/offlineDraftQueue';
 
 const VERIFIED_USER = {
   id: 'u-asha',
@@ -214,6 +222,11 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
 
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
 
+    expect(
+      await screen.findByText(/interactive webgl map unavailable/i, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/jump to city/i), { target: { value: 'Bengaluru' } });
     fireEvent.click(await screen.findByRole('button', { name: /use my current gps/i }));
     await waitFor(() => {
       expect(screen.getByText(/±14m/i)).toBeInTheDocument();
@@ -342,5 +355,74 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
       await screen.findByRole('heading', { name: /my submitted reports/i }),
     ).toBeInTheDocument();
     expect(await screen.findByText('CC-2026-000042')).toBeInTheDocument();
+  });
+
+  it('handles corrupt offline storage safely, compresses images via canvas, and renders 404 for missing issue', async () => {
+    window.localStorage.setItem('cc_issue_draft_v1', '{broken-json');
+    window.localStorage.setItem('cc_issue_offline_queue_v1', '"not-an-array"');
+    expect(loadDraft()).toBeNull();
+    expect(loadQueuedReports()).toEqual([]);
+
+    const saved = enqueueOfflineReport({
+      title: 'Queued drain report',
+      description: 'Blocked drain overflowing near the main market bus stop.',
+      category: 'DRAINAGE_SEWAGE',
+      severity: 'HIGH',
+      coordinates: [77.59, 12.97],
+      locationSource: 'MANUAL_PIN',
+      address: {},
+      anonymousDisplay: true,
+    });
+    expect(loadQueuedReports()).toHaveLength(1);
+    expect(removeQueuedReport(saved.localId)).toEqual([]);
+    clearDraft();
+
+    // Test MIME normalization + canvas WebP compression path
+    const bigBytes = new Uint8Array(2048);
+    const bigFile = new File([bigBytes], 'photo.bmp', { type: 'image/bmp' });
+    const mockClose = vi.fn();
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(() => Promise.resolve({ width: 2000, height: 1000, close: mockClose })),
+    );
+    const ctxSpy = { drawImage: vi.fn() };
+    const origCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ctxSpy,
+          toBlob: (cb: BlobCallback) => cb(new Blob(['tiny-webp'], { type: 'image/webp' })),
+        } as unknown as HTMLCanvasElement;
+      }
+      return origCreateElement(tag);
+    });
+
+    const compressed = await compressIssueImage(bigFile);
+    expect(compressed.contentType).toBe('image/webp');
+    expect(compressed.compressedSize).toBeLessThan(compressed.originalSize);
+    expect(mockClose).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+
+    // Test 404 branch on missing issue detail
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(new Response(JSON.stringify({ ok: false }), { status: 401 }));
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: false, error: { code: 'NOT_FOUND' } }), {
+            status: 404,
+          }),
+        );
+      }),
+    );
+
+    renderAt('/issues/CC-2026-999999');
+    expect(await screen.findByRole('heading', { name: /page not found/i })).toBeInTheDocument();
   });
 });
