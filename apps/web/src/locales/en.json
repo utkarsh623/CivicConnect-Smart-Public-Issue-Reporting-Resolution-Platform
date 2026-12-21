@@ -14,6 +14,7 @@
     "publicIssues": "Public Reports",
     "report": "Report Issue",
     "myReports": "My Reports",
+    "staffQueue": "Staff Queue",
     "about": "About & Privacy",
     "login": "Sign In",
     "register": "Register",
@@ -264,5 +265,57 @@
     "clusterIssuesLabel": "reports in cluster",
     "nearbyResultsTitle": "{{count}} reports within {{radiusKm}} km",
     "openFullList": "Open full paginated public list"
+  },
+  "workflow": {
+    "panelTitle": "Workflow & Resolution Actions",
+    "resolutionProofTitle": "Resolution Proof Photos (After)",
+    "confirmBtn": "Confirm Resolution (Close)",
+    "reopenBtn": "Dispute / Reopen",
+    "reopenReasonLabel": "Reason for reopening (required)",
+    "submitReopenBtn": "Submit Reopen Request",
+    "assignStaffLabel": "Assign authority staff",
+    "unassignedOption": "Unassigned (authority queue)",
+    "assignBtn": "Assign",
+    "moveToPrefix": "Move to",
+    "rejectionReasonLabel": "Rejection reason code",
+    "masterIssueLabel": "Master duplicate issue ID or ObjectId",
+    "proofPhotoLabel": "Upload resolution proof photo (required for Resolved)",
+    "remarksLabel": "Remarks / work notes",
+    "applyTransitionBtn": "Apply Status Update",
+    "updatedPrefix": "Status updated",
+    "assignedSuccess": "Issue assignment saved.",
+    "confirmedSuccess": "Resolution confirmed and issue closed.",
+    "reopenedSuccess": "Issue reopened for further action."
+  },
+  "rejectionReasons": {
+    "OUT_OF_SCOPE": "Out of civic scope",
+    "INSUFFICIENT_EVIDENCE": "Insufficient evidence / unreadable",
+    "PRIVATE_PROPERTY": "Private property dispute",
+    "EMERGENCY_112": "Emergency (refer to 112)",
+    "SPAM_OR_ABUSE": "Spam or abusive content",
+    "OTHER": "Other"
+  },
+  "comments": {
+    "title": "Public Updates & Discussion",
+    "empty": "No comments posted yet.",
+    "internalBadge": "Internal only",
+    "publicOption": "Public update",
+    "internalOption": "Internal note (staff/admins only)",
+    "inputLabel": "Add a comment",
+    "publicPlaceholder": "Share a public progress update or relevant local detail...",
+    "internalPlaceholder": "Add an internal coordination note (hidden from citizens)...",
+    "minLengthError": "Comment must be at least 2 characters.",
+    "submitBtn": "Post Comment"
+  },
+  "staff": {
+    "title": "Authority Staff Workspace",
+    "subtitle": "Manage assigned civic issues sorted by priority and SLA target.",
+    "sortSla": "SLA due soonest",
+    "selectedCount": "{{count}} selected",
+    "bulkAssignBtn": "Bulk Assign",
+    "bulkAssignedMsg": "Assigned {{count}} issue(s).",
+    "emptyQueue": "No issues currently in your queue for the selected filters.",
+    "assigneeColumn": "Assigned to",
+    "slaColumn": "SLA due"
   }
 }

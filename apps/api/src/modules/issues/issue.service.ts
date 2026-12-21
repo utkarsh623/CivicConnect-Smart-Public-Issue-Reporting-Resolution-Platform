@@ -1,7 +1,11 @@
 import mongoose from 'mongoose';
 import {
   can,
+  getAllowedTransitionsForRole,
+  MAX_REOPEN_COUNT,
   parseBboxString,
+  REOPEN_WINDOW_DAYS,
+  type AllowedTransitionSummary,
   type AuthorityPublicSummary,
   type CreateIssueInput,
   type IssueCategory,
@@ -36,7 +40,7 @@ const SEVERITY_BASELINE: Record<IssueSeverity, number> = {
   CRITICAL: 100,
 };
 
-function toPublicSummary(
+export function toPublicSummary(
   doc: IssueDocument,
   authorityMap: Map<string, AuthorityPublicSummary>,
 ): PublicIssueSummary {
@@ -79,7 +83,7 @@ function toPublicSummary(
   };
 }
 
-function toHistoryEntry(doc: IssueHistoryDocument): IssueHistoryEntry {
+export function toHistoryEntry(doc: IssueHistoryDocument): IssueHistoryEntry {
   return {
     id: doc._id.toString(),
     from: doc.from ?? null,
@@ -90,7 +94,7 @@ function toHistoryEntry(doc: IssueHistoryDocument): IssueHistoryEntry {
   };
 }
 
-async function buildAuthorityMap(
+export async function buildAuthorityMap(
   docs: IssueDocument[],
 ): Promise<Map<string, AuthorityPublicSummary>> {
   const authIds = [
@@ -230,11 +234,84 @@ export async function createIssue(
     authMap.set(activeAuthority.id, activeAuthority);
   }
 
+  return buildIssueDetailFromParts(issue, authMap, [historyRow], actor);
+}
+
+export function buildIssueDetailFromParts(
+  doc: IssueDocument,
+  authMap: Map<string, AuthorityPublicSummary>,
+  historyDocs: IssueHistoryDocument[],
+  viewer?: PolicyActor | null,
+): PublicIssueDetail {
+  const resource = {
+    reportedBy: doc.reportedBy.toString(),
+    authorityId: doc.authorityId ? doc.authorityId.toString() : null,
+    assignedTo: doc.assignedTo ? doc.assignedTo.toString() : null,
+    state: doc.address?.state ?? null,
+  };
+
+  let allowedTransitions: AllowedTransitionSummary[] = [];
+  let canConfirm = false;
+  let canReopen = false;
+
+  if (viewer) {
+    allowedTransitions = getAllowedTransitionsForRole(doc.status, viewer.role)
+      .filter((rule) =>
+        can(viewer, 'issue:transition', {
+          ...resource,
+          fromStatus: doc.status,
+          toStatus: rule.to,
+        }),
+      )
+      .map((rule) => ({
+        to: rule.to,
+        requiresRemarks: rule.requiresRemarks,
+        requiresResolutionPhoto: rule.requiresResolutionPhoto,
+        requiresMasterIssueId: rule.requiresMasterIssueId,
+      }));
+
+    canConfirm =
+      doc.status === 'RESOLVED' &&
+      can(viewer, 'issue:transition', {
+        ...resource,
+        fromStatus: 'RESOLVED',
+        toStatus: 'CLOSED',
+      });
+
+    const refTime = doc.closedAt ?? doc.resolvedAt;
+    const withinReopenWindow = Boolean(
+      refTime && Date.now() - refTime.getTime() <= REOPEN_WINDOW_DAYS * 86_400_000,
+    );
+    canReopen =
+      (doc.status === 'RESOLVED' || doc.status === 'CLOSED') &&
+      doc.reopenCount < MAX_REOPEN_COUNT &&
+      withinReopenWindow &&
+      can(viewer, 'issue:transition', {
+        ...resource,
+        fromStatus: doc.status,
+        toStatus: 'REOPENED',
+      });
+  }
+
   return {
-    ...toPublicSummary(issue, authMap),
-    locationSource: issue.locationSource,
-    locationAccuracyM: issue.locationAccuracyM ?? null,
-    history: [toHistoryEntry(historyRow)],
+    ...toPublicSummary(doc, authMap),
+    locationSource: doc.locationSource,
+    locationAccuracyM: doc.locationAccuracyM ?? null,
+    history: historyDocs.map(toHistoryEntry),
+    resolutionImages: doc.resolutionImages.map((img) => ({
+      url: img.url,
+      thumbUrl: img.thumbUrl,
+    })),
+    assignedTo: doc.assignedTo ? doc.assignedTo.toString() : null,
+    assignedToName: doc.assignedToName ?? null,
+    rejectionReasonCode: doc.rejectionReasonCode ?? null,
+    duplicateOfId: doc.duplicateOf ? doc.duplicateOf.toString() : null,
+    resolvedAt: doc.resolvedAt ? doc.resolvedAt.toISOString() : null,
+    closedAt: doc.closedAt ? doc.closedAt.toISOString() : null,
+    reopenCount: doc.reopenCount,
+    canConfirm,
+    canReopen,
+    allowedTransitions,
   };
 }
 
@@ -332,12 +409,7 @@ export async function getIssueByIdOrPublicId(
     IssueHistoryModel.find({ issueId: doc._id }).sort({ createdAt: 1 }).exec(),
   ]);
 
-  return {
-    ...toPublicSummary(doc, authMap),
-    locationSource: doc.locationSource,
-    locationAccuracyM: doc.locationAccuracyM ?? null,
-    history: historyDocs.map(toHistoryEntry),
-  };
+  return buildIssueDetailFromParts(doc, authMap, historyDocs, viewer);
 }
 
 export async function listUserIssues(userId: string, page: number, limit: number) {

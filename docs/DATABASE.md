@@ -1,6 +1,6 @@
 # CivicConnect Database Design
 
-> Status: **Phase 4 — Signed Uploads & Issue Reporting**
+> Status: **Phase 6 — Workflow, Resolution Proof & Comments**
 
 ## Planned Engines
 
@@ -14,9 +14,10 @@
 - `authorities`: `name`, `type`, `stateName`, `geoUnitIds[]` (`{ geoUnitIds: 1, onboardingStatus: 1 }`), optional `coverage` (`2dsphere` sparse index), `categories[]`, `onboardingStatus` (`LISTED` | `INVITED` | `ACTIVE`), `defaultSlaHours`, `slaRules[]`.
 - `departments`: `authorityId`, `name` (unique `{ authorityId: 1, name: 1 }`), `categories[]`.
 - `counters`: atomic yearly sequences (`key: 'issue:2026'`, `seq`) backing race-free `CC-YYYY-NNNNNN` `publicId` generation.
-- `issues`: GeoJSON `location` (`2dsphere`, `[lng, lat]` strictly), sanitized media metadata (`url`, `thumbUrl`, `exifPresent`), routing snapshot (`routingStatus`, `authorityId`, `departmentId`), `priorityScore`, `slaDueAt`, `reporterFirstName`, `anonymousDisplay`, and `visibility`; indexed with `{ location: '2dsphere' }`, unique `publicId`, `{ status: 1, category: 1, createdAt: -1 }`, `{ authorityId: 1, status: 1, priorityScore: -1 }`, `{ reportedBy: 1, createdAt: -1 }`, `{ 'address.state': 1, 'address.district': 1, 'address.city': 1 }`, and text index on `title` + `description`.
-- `issuehistories`: append-only audit trail (`issueId`, `actorId`, `actorRole`, `from`, `to`, `remarks`, `{ issueId: 1, createdAt: 1 }`).
+- `issues`: GeoJSON `location` (`2dsphere`, `[lng, lat]` strictly), sanitized media metadata (`images[]`, `resolutionImages[]`, `reopenAttachments[]`), routing snapshot (`routingStatus`, `authorityId`, `departmentId`, `assignedTo`, `assignedToName`), `rejectionReasonCode`, `duplicateOf`, `reopenCount`, `priorityScore`, `slaDueAt`, `resolvedAt`, `closedAt`, `reporterFirstName`, `anonymousDisplay`, and `visibility`; indexed with `{ location: '2dsphere' }`, unique `publicId`, `{ visibility: 1, status: 1, category: 1, createdAt: -1 }`, `{ authorityId: 1, status: 1, priorityScore: -1 }`, `{ reportedBy: 1, createdAt: -1 }`, `{ 'address.state': 1, 'address.district': 1, 'address.city': 1 }`, and text index on `title` + `description`.
+- `issuehistories`: append-only audit trail (`issueId`, `actorId`, `actorRole`, `from`, `to`, `remarks`, `meta` archiving `ipHash`/`uaHash`/prior resolution proof photos, `{ issueId: 1, createdAt: 1 }`).
+- `comments`: `issueId`, `userId`, `authorFirstName`, `authorRole`, `body`, `kind` (`PUBLIC` | `INTERNAL`), `attachments[]` (`{ issueId: 1, createdAt: 1 }`).
 
-## Planned Collections (Phases 5–8)
+## Planned Collections (Phases 7–8)
 
-- `comments` (`PUBLIC` vs `INTERNAL`), `upvotes` (unique `{issueId, userId}`), `notifications`, `reports`
+- `upvotes` (unique `{issueId, userId}`), `notifications`, `reports`

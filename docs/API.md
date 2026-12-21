@@ -1,6 +1,6 @@
 # CivicConnect API Specification
 
-> Status: **Phase 5 — Map Clustering, Nearby Search & Pin Picker**
+> Status: **Phase 6 — Workflow State Machine, Proof Photos, Comments & Authority Queue**
 
 ## System & Probe Endpoints
 
@@ -66,14 +66,28 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 
 ## Media Uploads & Issue Reporting (`/api/v1/uploads/*`, `/api/v1/issues/*`)
 
-| Method | Path                        | Auth                                 | Purpose                                                                                                              |
-| ------ | --------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `POST` | `/api/v1/uploads/sign`      | Verified user + CSRF + IP limit      | Returns presigned PUT URL & user-scoped `objectKey` (`<= 5 MB`, `jpeg`/`png`/`webp`)                                 |
-| `PUT`  | `/api/v1/uploads/direct`    | HMAC query sig (local dev/test only) | Direct upload sink when S3 credentials are absent; bypassed from CSRF cookie via signed query token                  |
-| `GET`  | `/api/v1/uploads/objects/*` | Public (local dev/test only)         | Serves sanitized WebP photos & thumbnails with `X-Content-Type-Options: nosniff`                                     |
-| `POST` | `/api/v1/uploads/verify`    | Verified user + CSRF + owner prefix  | Magic-byte validation + `sharp` EXIF stripping & `1600px`/`400px` WebP transcoding                                   |
-| `GET`  | `/api/v1/issues`            | Public                               | Paginated (`limit <= 50`), filtered (`bbox`, `state`, `city`, `category`, `status`, `severity`, `q`), sorted list    |
-| `GET`  | `/api/v1/issues/map`        | Public                               | Bbox + zoom server-side grid clustering (`zoom < 12`) or capped points (`limit <= 500`, `mode=auto\|heat`), zero PII |
-| `GET`  | `/api/v1/issues/nearby`     | Public                               | Spherical `$geoNear` + `$facet` pagination sorted by `distanceM` (`radius` 50m–50km, India bounds validated)         |
-| `POST` | `/api/v1/issues`            | Verified user + CSRF + daily limit   | Creates issue with atomic `CC-YYYY-NNNNNN` ID, geo-routing, SLA due date, and `IssueHistory` entry                   |
-| `GET`  | `/api/v1/issues/:id`        | Public (owner/mod for hidden)        | Full public issue detail + chronological `IssueHistory` timeline (accepts `_id` or `publicId`)                       |
+| Method  | Path                          | Auth                                  | Purpose                                                                                                                   |
+| ------- | ----------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `POST`  | `/api/v1/uploads/sign`        | Verified user + CSRF + IP limit       | Returns presigned PUT URL & user-scoped `objectKey` (`<= 5 MB`, `jpeg`/`png`/`webp`)                                      |
+| `PUT`   | `/api/v1/uploads/direct`      | HMAC query sig (local dev/test only)  | Direct upload sink when S3 credentials are absent; bypassed from CSRF cookie via signed query token                       |
+| `GET`   | `/api/v1/uploads/objects/*`   | Public (local dev/test only)          | Serves sanitized WebP photos & thumbnails with `X-Content-Type-Options: nosniff`                                          |
+| `POST`  | `/api/v1/uploads/verify`      | Verified user + CSRF + owner prefix   | Magic-byte validation + `sharp` EXIF stripping & `1600px`/`400px` WebP transcoding                                        |
+| `GET`   | `/api/v1/issues`              | Public                                | Paginated (`limit <= 50`), filtered (`bbox`, `state`, `city`, `category`, `status`, `severity`, `q`), sorted list         |
+| `GET`   | `/api/v1/issues/map`          | Public                                | Bbox + zoom server-side grid clustering (`zoom < 12`) or capped points (`limit <= 500`, `mode=auto\|heat`), zero PII      |
+| `GET`   | `/api/v1/issues/nearby`       | Public                                | Spherical `$geoNear` + `$facet` pagination sorted by `distanceM` (`radius` 50m–50km, India bounds validated)              |
+| `POST`  | `/api/v1/issues`              | Verified user + CSRF + daily limit    | Creates issue with atomic `CC-YYYY-NNNNNN` ID, geo-routing, SLA due date, and `IssueHistory` entry                        |
+| `GET`   | `/api/v1/issues/:id`          | Public (owner/mod for hidden)         | Full public issue detail + chronological `IssueHistory` timeline (accepts `_id` or `publicId`)                            |
+| `PATCH` | `/api/v1/issues/:id/status`   | Scoped staff/manager/mod/admin + CSRF | State-machine transition (`409` invalid jump, `403` wrong role/authority); enforces proof photo / reason code / master ID |
+| `PATCH` | `/api/v1/issues/:id/assign`   | Manager / State / Super Admin + CSRF  | Assigns authority, department, and staff; transitions `UNDER_REVIEW`/`REOPENED` → `ASSIGNED` (audited)                    |
+| `POST`  | `/api/v1/issues/:id/confirm`  | Reporter / State / Super Admin + CSRF | Confirms resolution (`RESOLVED` → `CLOSED`, audited)                                                                      |
+| `POST`  | `/api/v1/issues/:id/reopen`   | Reporter only (once, ≤14d) + CSRF     | Reopens (`RESOLVED`/`CLOSED` → `REOPENED`); archives prior proof photos in `IssueHistory.meta`                            |
+| `GET`   | `/api/v1/issues/:id/comments` | Public (internal filtered)            | Lists `PUBLIC` comments; `INTERNAL` notes returned strictly to authority-scoped staff/managers/admins/mods                |
+| `POST`  | `/api/v1/issues/:id/comments` | Verified user + CSRF                  | Posts `PUBLIC` comment; `kind: 'INTERNAL'` returns `403` for citizens or out-of-scope staff                               |
+
+## Staff Queue & Bulk Assignment (`/api/v1/staff/*`)
+
+| Method | Path                        | Auth                            | Purpose                                                                       |
+| ------ | --------------------------- | ------------------------------- | ----------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/staff/queue`       | Staff / Manager / State / Super | Priority/SLA-sorted issue queue strictly scoped to authority/state            |
+| `GET`  | `/api/v1/staff/assignees`   | Staff / Manager / State / Super | Lists active staff & managers within caller's assignment scope                |
+| `POST` | `/api/v1/staff/bulk-assign` | Manager / State / Super + CSRF  | Bulk assigns up to 25 issues with per-issue result tracking (`403` for staff) |

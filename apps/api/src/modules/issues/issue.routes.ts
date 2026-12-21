@@ -2,14 +2,24 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import type { RateLimitRequestHandler } from 'express-rate-limit';
 import { z } from 'zod';
 import {
+  assignIssueSchema,
+  confirmIssueSchema,
+  createCommentSchema,
   createIssueSchema,
   listIssuesQuerySchema,
   mapIssuesQuerySchema,
   nearbyIssuesQuerySchema,
+  reopenIssueSchema,
+  transitionIssueStatusSchema,
+  type AssignIssueInput,
+  type ConfirmIssueInput,
+  type CreateCommentInput,
   type CreateIssueInput,
   type ListIssuesQuery,
   type MapIssuesQuery,
   type NearbyIssuesQuery,
+  type ReopenIssueInput,
+  type TransitionIssueStatusInput,
 } from '@civicconnect/shared';
 import { unauthorized } from '../../lib/errors.js';
 import { requirePolicy } from '../../middleware/auth.middleware.js';
@@ -21,6 +31,14 @@ import {
   getNearbyIssues,
   listPublicIssues,
 } from './issue.service.js';
+import {
+  assignIssue,
+  confirmIssueResolution,
+  createIssueComment,
+  listIssueComments,
+  reopenIssueByReporter,
+  transitionIssueStatus,
+} from './workflow.service.js';
 
 const issueIdParamSchema = z.object({
   id: z.string().trim().min(3).max(64),
@@ -85,6 +103,104 @@ export function createIssuesRouter(options: {
       const { id } = (res.locals.validated as { params: { id: string } }).params;
       const issue = await getIssueByIdOrPublicId(id, req.authUser ?? null);
       res.status(200).json({ ok: true, issue });
+    },
+  );
+
+  router.patch(
+    '/:id/status',
+    options.requireAuth,
+    validateRequest({ params: issueIdParamSchema, body: transitionIssueStatusSchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { params, body } = res.locals.validated as {
+        params: { id: string };
+        body: TransitionIssueStatusInput;
+      };
+      const issue = await transitionIssueStatus(req.authUser, params.id, body, {
+        ip: req.ip ?? 'unknown',
+        userAgent: req.header('user-agent') ?? 'unknown',
+      });
+      res.status(200).json({ ok: true, issue });
+    },
+  );
+
+  router.patch(
+    '/:id/assign',
+    options.requireAuth,
+    validateRequest({ params: issueIdParamSchema, body: assignIssueSchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { params, body } = res.locals.validated as {
+        params: { id: string };
+        body: AssignIssueInput;
+      };
+      const issue = await assignIssue(req.authUser, params.id, body, {
+        ip: req.ip ?? 'unknown',
+        userAgent: req.header('user-agent') ?? 'unknown',
+      });
+      res.status(200).json({ ok: true, issue });
+    },
+  );
+
+  router.post(
+    '/:id/confirm',
+    options.requireAuth,
+    validateRequest({ params: issueIdParamSchema, body: confirmIssueSchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { params, body } = res.locals.validated as {
+        params: { id: string };
+        body: ConfirmIssueInput;
+      };
+      const issue = await confirmIssueResolution(req.authUser, params.id, body, {
+        ip: req.ip ?? 'unknown',
+        userAgent: req.header('user-agent') ?? 'unknown',
+      });
+      res.status(200).json({ ok: true, issue });
+    },
+  );
+
+  router.post(
+    '/:id/reopen',
+    options.requireAuth,
+    validateRequest({ params: issueIdParamSchema, body: reopenIssueSchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { params, body } = res.locals.validated as {
+        params: { id: string };
+        body: ReopenIssueInput;
+      };
+      const issue = await reopenIssueByReporter(req.authUser, params.id, body, {
+        ip: req.ip ?? 'unknown',
+        userAgent: req.header('user-agent') ?? 'unknown',
+      });
+      res.status(200).json({ ok: true, issue });
+    },
+  );
+
+  router.get(
+    '/:id/comments',
+    options.optionalAuth,
+    validateRequest({ params: issueIdParamSchema }),
+    async (req: Request, res: Response) => {
+      const { id } = (res.locals.validated as { params: { id: string } }).params;
+      const items = await listIssueComments(id, req.authUser ?? null);
+      res.status(200).json({ ok: true, items });
+    },
+  );
+
+  router.post(
+    '/:id/comments',
+    options.requireAuth,
+    validateRequest({ params: issueIdParamSchema, body: createCommentSchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { params, body } = res.locals.validated as {
+        params: { id: string };
+        body: CreateCommentInput;
+      };
+      const comment = await createIssueComment(req.authUser, params.id, body);
+      res.status(201).json({ ok: true, comment });
     },
   );
 

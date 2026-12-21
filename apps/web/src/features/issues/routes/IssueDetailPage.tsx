@@ -2,10 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Clock, MapPin, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
+import type { PublicUser } from '@civicconnect/shared';
 import { fetchIssueDetail } from '../api/issuesApi';
+import { IssueCommentsPanel } from '../components/IssueCommentsPanel';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
+import { IssueWorkflowPanel } from '../components/IssueWorkflowPanel';
 
-export function IssueDetailPage() {
+export function IssueDetailPage({ user = null }: { user?: PublicUser | null | undefined }) {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
 
@@ -73,6 +76,17 @@ export function IssueDetailPage() {
             <p>
               <strong>{t('issues.reportedByLabel')}:</strong> {issue.reporter.displayName}
             </p>
+            {issue.assignedToName && (
+              <p>
+                <strong>{t('staff.assigneeColumn')}:</strong> {issue.assignedToName}
+              </p>
+            )}
+            {issue.rejectionReasonCode && (
+              <p>
+                <strong>{t('workflow.rejectionReasonLabel')}:</strong>{' '}
+                {t(`rejectionReasons.${issue.rejectionReasonCode}`)}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -133,7 +147,34 @@ export function IssueDetailPage() {
             </div>
           )}
         </section>
+
+        {issue.resolutionImages.length > 0 && (
+          <section className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <h2 className="text-base font-semibold text-emerald-800 dark:text-emerald-300">
+              {t('workflow.resolutionProofTitle')}
+            </h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {issue.resolutionImages.map((img) => (
+                <a
+                  key={img.url}
+                  href={img.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="overflow-hidden rounded-xl border border-emerald-300 dark:border-emerald-800"
+                >
+                  <img
+                    src={img.url}
+                    alt={`${issue.title} resolution proof`}
+                    className="h-48 w-full object-cover"
+                  />
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
       </article>
+
+      <IssueWorkflowPanel issue={issue} user={user} />
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center gap-2">
@@ -157,6 +198,13 @@ export function IssueDetailPage() {
           ))}
         </ol>
       </section>
+
+      <IssueCommentsPanel
+        publicId={issue.publicId}
+        authorityId={issue.authority?.id ?? null}
+        stateName={issue.address.state}
+        user={user}
+      />
     </div>
   );
 }

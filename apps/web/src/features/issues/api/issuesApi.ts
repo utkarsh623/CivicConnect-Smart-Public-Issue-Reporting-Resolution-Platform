@@ -1,5 +1,8 @@
 import type {
   AllowedImageMime,
+  AssignIssueInput,
+  BulkAssignIssuesInput,
+  CreateCommentInput,
   CreateIssueInput,
   IssueImageRef,
   ListIssuesQuery,
@@ -8,8 +11,13 @@ import type {
   MapIssuesResponse,
   NearbyIssuesQuery,
   NearbyIssuesResponse,
+  PublicComment,
   PublicIssueDetail,
   PublicIssueSummary,
+  ReopenIssueInput,
+  StaffAssigneeSummary,
+  StaffQueueQuery,
+  TransitionIssueStatusInput,
 } from '@civicconnect/shared';
 import { apiFetch } from '../../../lib/apiClient';
 
@@ -173,4 +181,135 @@ export async function fetchNearbyIssues(query: NearbyIssuesQuery): Promise<Nearb
 
   const { data } = await apiFetch<NearbyIssuesResponse>(`/issues/nearby?${search.toString()}`);
   return data;
+}
+
+export async function transitionIssueStatus(
+  idOrPublicId: string,
+  input: TransitionIssueStatusInput,
+): Promise<PublicIssueDetail> {
+  const { data } = await apiFetch<{ ok: true; issue: PublicIssueDetail }>(
+    `/issues/${encodeURIComponent(idOrPublicId)}/status`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  return data.issue;
+}
+
+export async function assignIssue(
+  idOrPublicId: string,
+  input: AssignIssueInput,
+): Promise<PublicIssueDetail> {
+  const { data } = await apiFetch<{ ok: true; issue: PublicIssueDetail }>(
+    `/issues/${encodeURIComponent(idOrPublicId)}/assign`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  return data.issue;
+}
+
+export async function confirmIssueResolution(
+  idOrPublicId: string,
+  remarks?: string,
+): Promise<PublicIssueDetail> {
+  const { data } = await apiFetch<{ ok: true; issue: PublicIssueDetail }>(
+    `/issues/${encodeURIComponent(idOrPublicId)}/confirm`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(remarks ? { remarks } : {}),
+    },
+  );
+  return data.issue;
+}
+
+export async function reopenIssue(
+  idOrPublicId: string,
+  input: ReopenIssueInput,
+): Promise<PublicIssueDetail> {
+  const { data } = await apiFetch<{ ok: true; issue: PublicIssueDetail }>(
+    `/issues/${encodeURIComponent(idOrPublicId)}/reopen`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  return data.issue;
+}
+
+export async function fetchIssueComments(idOrPublicId: string): Promise<PublicComment[]> {
+  const { data } = await apiFetch<{ ok: true; items: PublicComment[] }>(
+    `/issues/${encodeURIComponent(idOrPublicId)}/comments`,
+  );
+  return data.items;
+}
+
+export async function postIssueComment(
+  idOrPublicId: string,
+  input: CreateCommentInput,
+): Promise<PublicComment> {
+  const { data } = await apiFetch<{ ok: true; comment: PublicComment }>(
+    `/issues/${encodeURIComponent(idOrPublicId)}/comments`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  return data.comment;
+}
+
+export interface StaffQueueItem extends PublicIssueSummary {
+  assignedTo: string | null;
+  assignedToName: string | null;
+}
+
+export interface StaffQueueResult {
+  items: StaffQueueItem[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export async function fetchStaffQueue(query: Partial<StaffQueueQuery>): Promise<StaffQueueResult> {
+  const search = new URLSearchParams();
+  if (query.status) search.set('status', query.status);
+  if (query.category) search.set('category', query.category);
+  if (query.severity) search.set('severity', query.severity);
+  if (query.assignedTo) search.set('assignedTo', query.assignedTo);
+  if (query.sort) search.set('sort', query.sort);
+  if (query.page) search.set('page', String(query.page));
+  if (query.limit) search.set('limit', String(query.limit));
+
+  const qs = search.toString();
+  const { data } = await apiFetch<{ ok: true } & StaffQueueResult>(
+    `/staff/queue${qs ? `?${qs}` : ''}`,
+  );
+  return { items: data.items, page: data.page, limit: data.limit, total: data.total };
+}
+
+export async function fetchStaffAssignees(): Promise<StaffAssigneeSummary[]> {
+  const { data } = await apiFetch<{ ok: true; items: StaffAssigneeSummary[] }>('/staff/assignees');
+  return data.items;
+}
+
+export async function bulkAssignIssues(
+  input: BulkAssignIssuesInput,
+): Promise<{ updatedIds: string[]; errors: { issueId: string; message: string }[] }> {
+  const { data } = await apiFetch<{
+    ok: true;
+    updatedIds: string[];
+    errors: { issueId: string; message: string }[];
+  }>('/staff/bulk-assign', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return { updatedIds: data.updatedIds, errors: data.errors };
 }

@@ -14,6 +14,7 @@
     "publicIssues": "सार्वजनिक रिपोर्ट",
     "report": "समस्या दर्ज करें",
     "myReports": "मेरी रिपोर्ट",
+    "staffQueue": "स्टाफ कतार",
     "about": "परिचय व गोपनीयता",
     "login": "साइन इन",
     "register": "खाता बनाएं",
@@ -264,5 +265,57 @@
     "clusterIssuesLabel": "क्लस्टर में रिपोर्ट",
     "nearbyResultsTitle": "{{radiusKm}} किमी के भीतर {{count}} रिपोर्ट",
     "openFullList": "पूर्ण पृष्ठांकित सार्वजनिक सूची खोलें"
+  },
+  "workflow": {
+    "panelTitle": "कार्यप्रवाह और समाधान कार्रवाइयाँ",
+    "resolutionProofTitle": "समाधान प्रमाण फोटो (बाद में)",
+    "confirmBtn": "समाधान की पुष्टि करें (बंद करें)",
+    "reopenBtn": "असहमति / पुनः खोलें",
+    "reopenReasonLabel": "पुनः खोलने का कारण (अनिवार्य)",
+    "submitReopenBtn": "पुनः खोलने का अनुरोध भेजें",
+    "assignStaffLabel": "प्राधिकरण कर्मचारी सौंपें",
+    "unassignedOption": "असाइन नहीं (प्राधिकरण कतार)",
+    "assignBtn": "सौंपें",
+    "moveToPrefix": "स्थिति बदलें:",
+    "rejectionReasonLabel": "अस्वीकृति कारण कोड",
+    "masterIssueLabel": "मुख्य डुप्लीकेट रिपोर्ट आईडी",
+    "proofPhotoLabel": "समाधान प्रमाण फोटो अपलोड करें (अनिवार्य)",
+    "remarksLabel": "टिप्पणी / कार्य नोट",
+    "applyTransitionBtn": "स्थिति अपडेट करें",
+    "updatedPrefix": "स्थिति अपडेट हुई",
+    "assignedSuccess": "रिपोर्ट असाइनमेंट सहेजा गया।",
+    "confirmedSuccess": "समाधान की पुष्टि हो गई और रिपोर्ट बंद की गई।",
+    "reopenedSuccess": "आगे की कार्रवाई के लिए रिपोर्ट पुनः खोली गई।"
+  },
+  "rejectionReasons": {
+    "OUT_OF_SCOPE": "नागरिक दायरे से बाहर",
+    "INSUFFICIENT_EVIDENCE": "अपर्याप्त प्रमाण",
+    "PRIVATE_PROPERTY": "निजी संपत्ति विवाद",
+    "EMERGENCY_112": "आपातकाल (112 पर कॉल करें)",
+    "SPAM_OR_ABUSE": "स्पैम या अनुचित सामग्री",
+    "OTHER": "अन्य"
+  },
+  "comments": {
+    "title": "सार्वजनिक अपडेट व चर्चा",
+    "empty": "अभी कोई टिप्पणी नहीं है।",
+    "internalBadge": "केवल आंतरिक",
+    "publicOption": "सार्वजनिक अपडेट",
+    "internalOption": "आंतरिक नोट (केवल स्टाफ/एडमिन)",
+    "inputLabel": "टिप्पणी जोड़ें",
+    "publicPlaceholder": "सार्वजनिक प्रगति अपडेट साझा करें...",
+    "internalPlaceholder": "आंतरिक समन्वय नोट जोड़ें (नागरिकों से छिपा)...",
+    "minLengthError": "टिप्पणी कम से कम 2 अक्षरों की होनी चाहिए।",
+    "submitBtn": "टिप्पणी पोस्ट करें"
+  },
+  "staff": {
+    "title": "प्राधिकरण स्टाफ कार्यक्षेत्र",
+    "subtitle": "प्राथमिकता और SLA लक्ष्य के क्रम में असाइन की गई समस्याएं प्रबंधित करें।",
+    "sortSla": "SLA समयसीमा अनुसार",
+    "selectedCount": "{{count}} चयनित",
+    "bulkAssignBtn": "एक साथ सौंपें",
+    "bulkAssignedMsg": "{{count}} रिपोर्ट असाइन की गईं।",
+    "emptyQueue": "चुने गए फ़िल्टर के लिए आपकी कतार में कोई रिपोर्ट नहीं है।",
+    "assigneeColumn": "असाइन किया गया",
+    "slaColumn": "SLA देय"
   }
 }

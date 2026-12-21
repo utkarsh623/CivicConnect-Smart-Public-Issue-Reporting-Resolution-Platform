@@ -5,6 +5,7 @@ import {
   ISSUE_STATUSES,
   ISSUE_VISIBILITIES,
   LOCATION_SOURCES,
+  REJECTION_REASON_CODES,
   ROUTING_STATUSES,
 } from '@civicconnect/shared';
 
@@ -53,7 +54,10 @@ const issueSchema = new Schema(
       wardId: { type: Schema.Types.ObjectId, ref: 'GeoUnit', default: null },
     },
     images: { type: [issueImageSchema], default: [] },
+    resolutionImages: { type: [issueImageSchema], default: [] },
+    reopenAttachments: { type: [issueImageSchema], default: [] },
     status: { type: String, enum: ISSUE_STATUSES, default: 'SUBMITTED', required: true },
+    rejectionReasonCode: { type: String, enum: REJECTION_REASON_CODES, default: null },
     priorityScore: { type: Number, default: 50, required: true },
     priorityBreakdown: {
       severity: { type: Number, default: 50 },
@@ -71,6 +75,8 @@ const issueSchema = new Schema(
     authorityId: { type: Schema.Types.ObjectId, ref: 'Authority', default: null },
     departmentId: { type: Schema.Types.ObjectId, ref: 'Department', default: null },
     departmentName: { type: String, default: null },
+    assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    assignedToName: { type: String, default: null },
     slaDueAt: { type: Date, default: null },
     resolvedAt: { type: Date, default: null },
     closedAt: { type: Date, default: null },

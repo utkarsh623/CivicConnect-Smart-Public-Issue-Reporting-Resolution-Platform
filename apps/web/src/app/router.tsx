@@ -57,6 +57,11 @@ const MyReportsPage = lazy(() =>
     default: m.MyReportsPage,
   })),
 );
+const StaffQueuePage = lazy(() =>
+  import('../features/issues/routes/StaffQueuePage').then((m) => ({
+    default: m.StaffQueuePage,
+  })),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -76,7 +81,7 @@ export function AppRoutes() {
           <Route path="/" element={<HomePage />} />
           <Route path="/explore" element={<ExplorePage />} />
           <Route path="/issues" element={<IssuesListPage />} />
-          <Route path="/issues/:id" element={<IssueDetailPage />} />
+          <Route path="/issues/:id" element={<IssueDetailPage user={user} />} />
           <Route path="/report" element={<ReportIssuePage user={user} />} />
           <Route
             path="/my-reports"
@@ -112,9 +117,7 @@ export function AppRoutes() {
                     'SUPER_ADMIN',
                   ]}
                 >
-                  <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-                    <h1 className="text-2xl font-bold">Authority Staff Workspace</h1>
-                  </section>
+                  <StaffQueuePage user={user} />
                 </RoleGuard>
               </ProtectedRoute>
             }
