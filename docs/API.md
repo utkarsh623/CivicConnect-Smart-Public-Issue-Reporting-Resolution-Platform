@@ -49,3 +49,16 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `GET`   | `/api/v1/admin/users`          | `admin:users_manage`       | `SUPER_ADMIN`                                                          |
 | `PATCH` | `/api/v1/admin/users/:id/role` | `admin:users_manage`       | `SUPER_ADMIN`                                                          |
 | `GET`   | `/api/v1/admin/audit-logs`     | `admin:audit_logs_read`    | `SUPER_ADMIN`                                                          |
+
+## Geo Reference & Authority Routing (`/api/v1/geo/*`, `/api/v1/authorities/*`)
+
+| Method  | Path                                                     | Auth                                      | Purpose                                                                                                |
+| ------- | -------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET`   | `/api/v1/geo/resolve?lng=&lat=&category=`                | Public                                    | Resolves `[lng, lat]` → State/District/City/Ward & active authority or honest `NO_AUTHORITY_ONBOARDED` |
+| `GET`   | `/api/v1/geo/units?type=&parentId=&q=`                   | Public                                    | Lists versioned `geo_units` for cascading India location selectors                                     |
+| `GET`   | `/api/v1/authorities?stateName=&onboardingStatus=&page=` | Public                                    | Paginated authority directory (contact emails omitted)                                                 |
+| `POST`  | `/api/v1/admin/geo/units`                                | `SUPER_ADMIN`                             | Import/version a GeoJSON `geo_units` entry (enforces CCW outer ring)                                   |
+| `POST`  | `/api/v1/admin/authorities`                              | `STATE_ADMIN` (own state) / `SUPER_ADMIN` | Create authority with coverage & SLA config (audited)                                                  |
+| `PATCH` | `/api/v1/admin/authorities/:id`                          | `STATE_ADMIN` (own state) / `SUPER_ADMIN` | Update onboarding status / coverage / SLA rules (audited)                                              |
+| `POST`  | `/api/v1/admin/authorities/:id/departments`              | `STATE_ADMIN` (own state) / `SUPER_ADMIN` | Add department under an authority                                                                      |
+| `GET`   | `/api/v1/admin/authorities/:id/departments`              | Staff / Manager / Admin                   | List active departments for an authority                                                               |

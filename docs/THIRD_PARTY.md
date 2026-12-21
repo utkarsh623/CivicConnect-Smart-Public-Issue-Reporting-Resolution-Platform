@@ -13,6 +13,13 @@ Every external template, asset, dataset, or code snippet reused in CivicConnect 
 | Practica.js            | https://github.com/practicajs/practica            | MIT          | Component-based backend folder ideas           |
 | Bulletproof React      | https://github.com/alan2207/bulletproof-react     | MIT          | Feature-folder & ESLint boundary conventions   |
 
+## Geographic Reference Datasets
+
+| Dataset / Source                                     | URL                              | License                                           | Usage in CivicConnect                                                                   |
+| ---------------------------------------------------- | -------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Government of India Local Government Directory (LGD) | https://lgdirectory.gov.in       | GODL-India (Government Open Data License - India) | Official State/UT codes (`1`–`38`) and administrative hierarchy metadata in `geo_units` |
+| Data{Meet} Community India Maps (reference)          | https://github.com/datameet/maps | CC-BY                                             | Referenced format/boundary standard for future full District/Ward GeoJSON imports       |
+
 ## Container Images Used in Local Dev / Infra
 
 | Image                     | License / Source           | Notes                                                        |

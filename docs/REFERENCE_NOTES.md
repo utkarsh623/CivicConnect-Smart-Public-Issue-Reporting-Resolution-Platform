@@ -20,3 +20,8 @@ Short phase-by-phase notes recording ideas borrowed and changes made (zero code 
 
 - **`tamasszoke/mern-seed`:** Adopted HTTP-only cookie JWT transport instead of `localStorage` to block XSS token exfiltration. _Changed:_ Upgraded from single static JWTs to short-lived access JWTs (`jose`) + rotating DB-backed refresh tokens with family reuse detection, HMAC double-submit CSRF protection, `@node-rs/argon2` Argon2id hashing, and TanStack Query instead of Redux Toolkit.
 - **`goldbergyoni/nodebestpractices` & `alan2207/bulletproof-react`:** Kept central `can(actor, action, resource)` authorization logic in `@civicconnect/shared` so both API middleware (`requirePolicy`) and Web guards (`RoleGuard`) share one policy contract without cross-feature imports.
+
+## Phase 3 — Geo Reference Data, Jurisdiction Lookup & Authority Routing
+
+- **`mysociety/fixmystreet` & `6aika/issue-reporting`:** Adopted the "pin → polygon lookup → responsible body" routing model. _Changed:_ Added explicit `onboardingStatus` (`LISTED` / `INVITED` / `ACTIVE`) and a `NO_AUTHORITY_ONBOARDED` state so areas without an onboarded authority stay honestly framed as a public advocacy map rather than implying official dispatch.
+- **India LGD (`lgdirectory.gov.in`, GODL-India) & MongoDB RFC 7946 `2dsphere`:** Stored official 36 State/UT LGD codes with explicit `source`, `sourceLicence`, and `version` fields, enforced counter-clockwise exterior polygon ring validation (`ringSignedArea` + `ensureCcwExteriorPolygonRings`) to avoid inverted spherical polygons, and used sparse `2dsphere` indexing on optional `Authority.coverage`.
