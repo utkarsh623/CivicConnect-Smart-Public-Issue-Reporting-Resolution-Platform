@@ -1,0 +1,55 @@
+{
+  "name": "civicconnect",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CivicConnect — Accountability-driven civic issue reporting and resolution platform for India.",
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=11.0.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@civicconnect/api",
+    "dev:web": "npm run dev --workspace=@civicconnect/web",
+    "build": "npm run build --workspace=@civicconnect/shared && npm run build --workspace=@civicconnect/api && npm run build --workspace=@civicconnect/web",
+    "typecheck": "npm run build --workspace=@civicconnect/shared && npm run typecheck --workspace=@civicconnect/api && npm run typecheck --workspace=@civicconnect/web",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs,cjs}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml,css,html}": [
+      "prettier --write"
+    ]
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.1.0",
+    "eslint-import-resolver-typescript": "^4.4.6",
+    "eslint-plugin-boundaries": "^7.4.5",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

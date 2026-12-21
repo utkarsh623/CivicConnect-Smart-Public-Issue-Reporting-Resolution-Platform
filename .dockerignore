@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+dist
+**/dist
+build
+coverage
+.git
+.env
+.env.*
+*.log
+.husky
+docs
+infra
