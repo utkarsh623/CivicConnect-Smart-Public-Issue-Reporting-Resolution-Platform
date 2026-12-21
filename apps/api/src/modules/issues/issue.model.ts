@@ -7,6 +7,7 @@ import {
   LOCATION_SOURCES,
   REJECTION_REASON_CODES,
   ROUTING_STATUSES,
+  SLA_STATES,
 } from '@civicconnect/shared';
 
 const issueImageSchema = new Schema(
@@ -78,6 +79,9 @@ const issueSchema = new Schema(
     assignedTo: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     assignedToName: { type: String, default: null },
     slaDueAt: { type: Date, default: null },
+    slaState: { type: String, enum: SLA_STATES, default: 'ON_TRACK', required: true },
+    slaAlertedAt: { type: Date, default: null },
+    slaEscalatedAt: { type: Date, default: null },
     resolvedAt: { type: Date, default: null },
     closedAt: { type: Date, default: null },
     reopenCount: { type: Number, default: 0, required: true },

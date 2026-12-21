@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
 import { ProtectedRoute, RoleGuard } from '../features/auth/components/ProtectedRoute';
 import { useAuth } from '../features/auth/hooks/useAuth';
+import { NotificationBell } from '../features/notifications/components/NotificationBell';
 import { HomePage } from './pages/HomePage';
 import { AboutPage, NotFoundPage } from './pages/PlaceholderPages';
 
@@ -62,6 +63,11 @@ const StaffQueuePage = lazy(() =>
     default: m.StaffQueuePage,
   })),
 );
+const NotificationsPage = lazy(() =>
+  import('../features/notifications/routes/NotificationsPage').then((m) => ({
+    default: m.NotificationsPage,
+  })),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -75,7 +81,11 @@ export function AppRoutes() {
   const { user, logout } = useAuth();
 
   return (
-    <AppShell user={user} onLogout={() => void logout()}>
+    <AppShell
+      user={user}
+      onLogout={() => void logout()}
+      notificationSlot={<NotificationBell user={user} />}
+    >
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -97,6 +107,14 @@ export function AppRoutes() {
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute>
+                <NotificationsPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/account"
             element={

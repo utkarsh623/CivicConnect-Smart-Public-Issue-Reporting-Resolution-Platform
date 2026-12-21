@@ -317,5 +317,16 @@
     "emptyQueue": "No issues currently in your queue for the selected filters.",
     "assigneeColumn": "Assigned to",
     "slaColumn": "SLA due"
+  },
+  "notifications": {
+    "bellLabel": "Notifications ({{count}} unread)",
+    "title": "Notifications",
+    "subtitle": "{{count}} unread alert(s)",
+    "unreadFilter": "Unread only",
+    "markAllRead": "Mark all read",
+    "markRead": "Mark read",
+    "newBadge": "New",
+    "empty": "You are all caught up — no notifications here.",
+    "dismiss": "Dismiss"
   }
 }
