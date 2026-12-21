@@ -1,8 +1,14 @@
 import { z } from 'zod';
 
+const optionalBoolFromString = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((val) => (val === undefined ? undefined : val === 'true'));
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  APP_ORIGIN: z.string().url().default('http://localhost:5173'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   CORS_ORIGINS: z
     .string()
@@ -28,6 +34,21 @@ const envSchema = z.object({
       (value) => value.startsWith('redis://') || value.startsWith('rediss://'),
       'REDIS_URL must start with redis:// or rediss://',
     ),
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+  CSRF_SECRET: z.string().min(32, 'CSRF_SECRET must be at least 32 characters'),
+  JWT_ACCESS_TTL: z.string().min(2).default('15m'),
+  JWT_REFRESH_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  COOKIE_DOMAIN: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  COOKIE_SECURE: optionalBoolFromString,
+  SMTP_HOST: z.string().min(1).default('localhost'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  EMAIL_FROM: z.string().min(3).default('CivicConnect <no-reply@civicconnect.example.in>'),
+  TERMS_VERSION: z.string().min(1).default('2026-12'),
+  PRIVACY_VERSION: z.string().min(1).default('2026-12'),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

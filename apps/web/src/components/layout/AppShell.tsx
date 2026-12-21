@@ -2,10 +2,19 @@ import { Globe, Moon, PhoneCall, ShieldAlert, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router-dom';
+import type { PublicUser } from '@civicconnect/shared';
 import { setAppLanguage } from '../../lib/i18n';
 import { useTheme } from '../../lib/theme';
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  user = null,
+  onLogout,
+}: {
+  children: ReactNode;
+  user?: PublicUser | null | undefined;
+  onLogout?: (() => void) | undefined;
+}) {
   const { t, i18n } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const isHindi = i18n.language === 'hi';
@@ -77,6 +86,31 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NavLink to="/about" className={navLinkClass}>
               {t('nav.about')}
             </NavLink>
+            {user ? (
+              <>
+                <NavLink to="/account" className={navLinkClass}>
+                  {t('nav.account')}
+                </NavLink>
+                {onLogout && (
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200/80 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    {t('nav.logout')}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <NavLink to="/login" className={navLinkClass}>
+                  {t('nav.login')}
+                </NavLink>
+                <NavLink to="/register" className={navLinkClass}>
+                  {t('nav.register')}
+                </NavLink>
+              </>
+            )}
           </nav>
 
           <div className="flex items-center gap-2">

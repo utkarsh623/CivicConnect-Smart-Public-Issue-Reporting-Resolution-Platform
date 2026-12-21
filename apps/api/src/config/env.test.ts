@@ -5,11 +5,15 @@ describe('API env config validation', () => {
   const validEnv = {
     NODE_ENV: 'test',
     API_PORT: '4100',
+    APP_ORIGIN: 'http://localhost:5173',
     LOG_LEVEL: 'warn',
     CORS_ORIGINS: 'http://localhost:5173, https://civicconnect.example.in',
     TRUST_PROXY: '1',
     MONGO_URI: 'mongodb://127.0.0.1:27017/civicconnect',
     REDIS_URL: 'redis://127.0.0.1:6379',
+    JWT_ACCESS_SECRET: 'access-secret-must-be-at-least-32-chars!!',
+    JWT_REFRESH_SECRET: 'refresh-secret-must-be-at-least-32-chars!',
+    CSRF_SECRET: 'csrf-secret-must-be-at-least-32-chars!!!!',
   };
 
   it('parses valid environment config and splits CORS_ORIGINS', () => {
@@ -31,8 +35,10 @@ describe('API env config validation', () => {
     );
   });
 
-  it('fails fast when REDIS_URL or API_PORT is invalid', () => {
+  it('fails fast when REDIS_URL, API_PORT, or auth secrets are invalid', () => {
     expect(() => loadEnv({ ...validEnv, REDIS_URL: 'http://localhost:6379' })).toThrow(/REDIS_URL/);
     expect(() => loadEnv({ ...validEnv, API_PORT: '99999' })).toThrow(/API_PORT/);
+    expect(() => loadEnv({ ...validEnv, JWT_ACCESS_SECRET: 'short' })).toThrow(/JWT_ACCESS_SECRET/);
+    expect(() => loadEnv({ ...validEnv, CSRF_SECRET: undefined })).toThrow(/CSRF_SECRET/);
   });
 });
