@@ -76,6 +76,18 @@ const envSchema = z.object({
     .optional()
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
   SECURITY_CONTACT_EMAIL: z.string().email().default('security@civicconnect.example.in'),
+  SENTRY_DSN: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  METRICS_AUTH_TOKEN: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  APP_RELEASE: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

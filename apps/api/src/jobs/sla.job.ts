@@ -3,6 +3,7 @@ import { logger } from '../lib/logger.js';
 import { IssueModel } from '../modules/issues/issue.model.js';
 import { IssueHistoryModel } from '../modules/issues/issueHistory.model.js';
 import { recomputeOpenIssuePriorities } from '../modules/issues/priority.service.js';
+import { runDataRetentionOnce } from './retention.job.js';
 import {
   findAuthorityManagerIds,
   findStateAdminIds,
@@ -139,6 +140,7 @@ export function startScheduledJobs(options: {
       runSlaCheckOnce({ dispatcher: options.dispatcher }),
       runAutoCloseResolvedIssues({ dispatcher: options.dispatcher }),
       recomputeOpenIssuePriorities(),
+      runDataRetentionOnce(),
     ]).catch((err) => {
       logger.warn(
         { err: err instanceof Error ? err.message : 'job failure' },

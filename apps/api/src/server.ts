@@ -10,8 +10,10 @@ import {
 import { startScheduledJobs } from './jobs/sla.job.js';
 import { createLogger } from './lib/logger.js';
 import { createSmtpMailer } from './lib/mailer.js';
+import { createMetricsBundle } from './lib/metrics.js';
 import { connectMongo, disconnectMongo, pingMongo } from './lib/mongo.js';
 import { connectRedis, createRedisClient, disconnectRedis, pingRedis } from './lib/redis.js';
+import { initApiSentry } from './lib/sentry.js';
 import { createNotificationDispatcher } from './modules/notifications/notification.service.js';
 import { createRealtimeHub, type RealtimeHub } from './modules/notifications/socket.js';
 import {
@@ -21,6 +23,12 @@ import {
 
 const env = loadEnv();
 const logger = createLogger(env.LOG_LEVEL);
+initApiSentry({
+  dsn: env.SENTRY_DSN,
+  environment: env.NODE_ENV,
+  release: env.APP_RELEASE,
+});
+const metrics = createMetricsBundle({ metricsAuthToken: env.METRICS_AUTH_TOKEN });
 const redisClient = createRedisClient(env.REDIS_URL);
 const mailer = createSmtpMailer({
   host: env.SMTP_HOST,
@@ -66,6 +74,7 @@ const app = createApp({
     secretKey: env.CAPTCHA_SECRET_KEY,
   },
   securityContactEmail: env.SECURITY_CONTACT_EMAIL,
+  metrics,
   authConfig: {
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
     jwtRefreshSecret: env.JWT_REFRESH_SECRET,
@@ -131,6 +140,12 @@ async function start(): Promise<void> {
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
     redisPubClient: redisClient.status === 'ready' ? redisClient : null,
     redisSubClient,
+  });
+  realtimeHub.io.on('connection', (socket) => {
+    metrics.socketConnectionsGauge.inc();
+    socket.on('disconnect', () => {
+      metrics.socketConnectionsGauge.dec();
+    });
   });
 
   scheduledJobs = startScheduledJobs({ dispatcher });
