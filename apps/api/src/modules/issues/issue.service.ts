@@ -1,11 +1,20 @@
 import mongoose from 'mongoose';
 import {
   can,
+  parseBboxString,
   type AuthorityPublicSummary,
   type CreateIssueInput,
+  type IssueCategory,
   type IssueHistoryEntry,
   type IssueSeverity,
   type ListIssuesQuery,
+  type MapClusterFeature,
+  type MapIssuesQuery,
+  type MapIssuesResponse,
+  type MapPointFeature,
+  type NearbyIssueItem,
+  type NearbyIssuesQuery,
+  type NearbyIssuesResponse,
   type PolicyActor,
   type PublicIssueDetail,
   type PublicIssueSummary,
@@ -229,6 +238,30 @@ export async function createIssue(
   };
 }
 
+function bboxToCcwGeoPolygon(bbox: [number, number, number, number]) {
+  const [minLng, minLat, maxLng, maxLat] = bbox;
+  return {
+    type: 'Polygon' as const,
+    coordinates: [
+      [
+        [minLng, minLat],
+        [maxLng, minLat],
+        [maxLng, maxLat],
+        [minLng, maxLat],
+        [minLng, minLat],
+      ],
+    ],
+  };
+}
+
+function clusterCellSizeForZoom(zoom: number): number {
+  if (zoom <= 5) return 2.0;
+  if (zoom <= 7) return 0.5;
+  if (zoom <= 9) return 0.15;
+  if (zoom <= 11) return 0.04;
+  return 0.01;
+}
+
 export async function listPublicIssues(query: ListIssuesQuery) {
   const filter: Record<string, unknown> = { visibility: 'PUBLIC' };
   if (query.state) filter['address.state'] = query.state;
@@ -237,6 +270,13 @@ export async function listPublicIssues(query: ListIssuesQuery) {
   if (query.category) filter.category = query.category;
   if (query.status) filter.status = query.status;
   if (query.severity) filter.severity = query.severity;
+  if (query.bbox) {
+    filter.location = {
+      $geoWithin: {
+        $geometry: bboxToCcwGeoPolygon(parseBboxString(query.bbox)),
+      },
+    };
+  }
   if (query.q && query.q.trim().length > 0) {
     const escaped = query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     filter.$or = [
@@ -314,5 +354,182 @@ export async function listUserIssues(userId: string, page: number, limit: number
     page,
     limit,
     total,
+  };
+}
+
+interface RawClusterGroup {
+  _id: { gx: number; gy: number };
+  count: number;
+  avgLng: number;
+  avgLat: number;
+  dominantCategory: IssueCategory;
+}
+
+export async function getMapIssues(query: MapIssuesQuery): Promise<MapIssuesResponse> {
+  const bbox = query.bbox
+    ? parseBboxString(query.bbox)
+    : ([68, 6, 98, 38] as [number, number, number, number]);
+  const filter: Record<string, unknown> = {
+    visibility: 'PUBLIC',
+    location: {
+      $geoWithin: {
+        $geometry: bboxToCcwGeoPolygon(bbox),
+      },
+    },
+  };
+  if (query.state) filter['address.state'] = query.state;
+  if (query.district) filter['address.district'] = query.district;
+  if (query.city) filter['address.city'] = query.city;
+  if (query.category) filter.category = query.category;
+  if (query.status) filter.status = query.status;
+  if (query.severity) filter.severity = query.severity;
+
+  const shouldCluster = query.zoom < 12 || (query.mode === 'heat' && query.zoom < 13);
+
+  if (shouldCluster) {
+    const cell = clusterCellSizeForZoom(query.zoom);
+    const pipeline: mongoose.PipelineStage[] = [
+      { $match: filter },
+      {
+        $facet: {
+          meta: [{ $count: 'total' }],
+          clusters: [
+            {
+              $group: {
+                _id: {
+                  gx: {
+                    $floor: {
+                      $divide: [{ $arrayElemAt: ['$location.coordinates', 0] }, cell],
+                    },
+                  },
+                  gy: {
+                    $floor: {
+                      $divide: [{ $arrayElemAt: ['$location.coordinates', 1] }, cell],
+                    },
+                  },
+                },
+                count: { $sum: 1 },
+                avgLng: { $avg: { $arrayElemAt: ['$location.coordinates', 0] } },
+                avgLat: { $avg: { $arrayElemAt: ['$location.coordinates', 1] } },
+                dominantCategory: { $first: '$category' },
+              },
+            },
+            { $sort: { count: -1 } },
+            { $limit: query.limit + 1 },
+          ],
+        },
+      },
+    ];
+
+    const [result] = await IssueModel.aggregate<{
+      meta: { total: number }[];
+      clusters: RawClusterGroup[];
+    }>(pipeline).exec();
+
+    const totalInBbox = result?.meta[0]?.total ?? 0;
+    const rawClusters = result?.clusters ?? [];
+    const capped = rawClusters.length > query.limit;
+    const items: MapClusterFeature[] = rawClusters.slice(0, query.limit).map((cluster) => ({
+      type: 'cluster',
+      id: `c:${cell}:${cluster._id.gx}:${cluster._id.gy}`,
+      coordinates: [
+        Math.round(cluster.avgLng * 1_000_000) / 1_000_000,
+        Math.round(cluster.avgLat * 1_000_000) / 1_000_000,
+      ],
+      count: cluster.count,
+      dominantCategory: cluster.dominantCategory,
+    }));
+
+    return {
+      ok: true,
+      mode: query.mode === 'heat' ? 'heat' : 'clusters',
+      zoom: query.zoom,
+      totalInBbox,
+      capped,
+      cellSizeDeg: cell,
+      items,
+    };
+  }
+
+  const [docs, totalInBbox] = await Promise.all([
+    IssueModel.find(filter)
+      .sort({ priorityScore: -1, createdAt: -1 })
+      .limit(query.limit)
+      .select('publicId title category severity status location address.city routingStatus')
+      .exec(),
+    IssueModel.countDocuments(filter).exec(),
+  ]);
+
+  const items: MapPointFeature[] = docs.map((doc) => ({
+    type: 'point',
+    id: doc._id.toString(),
+    publicId: doc.publicId,
+    title: doc.title,
+    category: doc.category,
+    severity: doc.severity,
+    status: doc.status,
+    coordinates: [doc.location?.coordinates[0] ?? 0, doc.location?.coordinates[1] ?? 0],
+    city: doc.address?.city ?? null,
+    routingStatus: doc.routingStatus,
+  }));
+
+  return {
+    ok: true,
+    mode: query.mode === 'heat' ? 'heat' : 'points',
+    zoom: query.zoom,
+    totalInBbox,
+    capped: totalInBbox > query.limit,
+    cellSizeDeg: null,
+    items,
+  };
+}
+
+export async function getNearbyIssues(query: NearbyIssuesQuery): Promise<NearbyIssuesResponse> {
+  const matchFilter: Record<string, unknown> = { visibility: 'PUBLIC' };
+  if (query.category) matchFilter.category = query.category;
+  if (query.status) matchFilter.status = query.status;
+  if (query.severity) matchFilter.severity = query.severity;
+
+  const skip = (query.page - 1) * query.limit;
+  const pipeline: mongoose.PipelineStage[] = [
+    {
+      $geoNear: {
+        near: { type: 'Point', coordinates: [query.lng, query.lat] },
+        distanceField: 'distanceM',
+        maxDistance: query.radius,
+        spherical: true,
+        query: matchFilter,
+      },
+    },
+    {
+      $facet: {
+        items: [{ $skip: skip }, { $limit: query.limit }],
+        meta: [{ $count: 'total' }],
+      },
+    },
+  ];
+
+  const [facet] = await IssueModel.aggregate<{
+    items: (IssueDocument & { distanceM: number })[];
+    meta: { total: number }[];
+  }>(pipeline).exec();
+
+  const docs = facet?.items ?? [];
+  const total = facet?.meta[0]?.total ?? 0;
+  const authMap = await buildAuthorityMap(docs);
+
+  const items: NearbyIssueItem[] = docs.map((doc) => ({
+    ...toPublicSummary(doc, authMap),
+    distanceM: Math.round(doc.distanceM),
+  }));
+
+  return {
+    ok: true,
+    center: [query.lng, query.lat],
+    radiusM: query.radius,
+    page: query.page,
+    limit: query.limit,
+    total,
+    items,
   };
 }

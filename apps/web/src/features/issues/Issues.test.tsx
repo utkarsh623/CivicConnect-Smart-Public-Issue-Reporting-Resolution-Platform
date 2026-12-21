@@ -214,6 +214,11 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
 
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
 
+    expect(
+      await screen.findByText(/interactive webgl map unavailable/i, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/jump to city/i), { target: { value: 'Bengaluru' } });
     fireEvent.click(await screen.findByRole('button', { name: /use my current gps/i }));
     await waitFor(() => {
       expect(screen.getByText(/±14m/i)).toBeInTheDocument();

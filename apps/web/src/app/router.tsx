@@ -32,9 +32,9 @@ const VerifyEmailPage = lazy(() =>
     default: m.VerifyEmailPage,
   })),
 );
-const JurisdictionExplorerPage = lazy(() =>
-  import('../features/geo/routes/JurisdictionExplorerPage').then((m) => ({
-    default: m.JurisdictionExplorerPage,
+const ExplorePage = lazy(() =>
+  import('./pages/ExplorePage').then((m) => ({
+    default: m.ExplorePage,
   })),
 );
 const ReportIssuePage = lazy(() =>
@@ -74,7 +74,7 @@ export function AppRoutes() {
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/explore" element={<JurisdictionExplorerPage />} />
+          <Route path="/explore" element={<ExplorePage />} />
           <Route path="/issues" element={<IssuesListPage />} />
           <Route path="/issues/:id" element={<IssueDetailPage />} />
           <Route path="/report" element={<ReportIssuePage user={user} />} />

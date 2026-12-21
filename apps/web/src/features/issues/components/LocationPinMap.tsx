@@ -1,0 +1,113 @@
+import { AttributionControl, Map as MapLibreMap, Marker, NavigationControl } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  ensureMapLibreWorker,
+  isWebGLSupported,
+  MAP_ATTRIBUTION,
+  MAP_STYLE_URL,
+} from '../lib/mapConfig';
+
+export function LocationPinMap({
+  lng,
+  lat,
+  onChange,
+}: {
+  lng: number;
+  lat: number;
+  onChange: (nextLng: number, nextLat: number) => void;
+}) {
+  const { t } = useTranslation();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const markerRef = useRef<Marker | null>(null);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  const [webglReady] = useState(() => isWebGLSupported());
+
+  useEffect(() => {
+    if (!webglReady || !containerRef.current || mapRef.current) return;
+    ensureMapLibreWorker();
+
+    const map = new MapLibreMap({
+      container: containerRef.current,
+      style: MAP_STYLE_URL,
+      center: [lng, lat],
+      zoom: 13,
+      attributionControl: false,
+    });
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(new AttributionControl({ customAttribution: MAP_ATTRIBUTION }), 'bottom-right');
+
+    const marker = new Marker({ color: '#0f766e', draggable: true })
+      .setLngLat([lng, lat])
+      .addTo(map);
+
+    marker.on('dragend', () => {
+      const pos = marker.getLngLat();
+      onChangeRef.current(
+        Math.round(pos.lng * 1_000_000) / 1_000_000,
+        Math.round(pos.lat * 1_000_000) / 1_000_000,
+      );
+    });
+
+    map.on('click', (e) => {
+      marker.setLngLat(e.lngLat);
+      onChangeRef.current(
+        Math.round(e.lngLat.lng * 1_000_000) / 1_000_000,
+        Math.round(e.lngLat.lat * 1_000_000) / 1_000_000,
+      );
+    });
+
+    mapRef.current = map;
+    markerRef.current = marker;
+
+    return () => {
+      marker.remove();
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
+    // Initial mount creates map once; subsequent coordinate updates move marker below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [webglReady]);
+
+  useEffect(() => {
+    if (!markerRef.current || !mapRef.current) return;
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+    markerRef.current.setLngLat([lng, lat]);
+    mapRef.current.easeTo({ center: [lng, lat], duration: 350 });
+  }, [lng, lat]);
+
+  if (!webglReady) {
+    return (
+      <div
+        role="region"
+        aria-label={t('map.pinPickerLabel')}
+        className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400"
+      >
+        <p className="font-semibold">{t('map.webglFallbackTitle')}</p>
+        <p className="mt-1">{t('map.webglFallbackBody')}</p>
+        <p className="mt-1 font-mono">
+          [{lng.toFixed(5)}, {lat.toFixed(5)}]
+        </p>
+        <p className="mt-1 text-[11px]">{MAP_ATTRIBUTION}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div
+        ref={containerRef}
+        aria-label={t('map.pinPickerLabel')}
+        className="h-64 w-full overflow-hidden rounded-xl border border-slate-300 dark:border-slate-700"
+      />
+      <p className="text-xs text-slate-600 dark:text-slate-400">{t('map.pinPickerHint')}</p>
+    </div>
+  );
+}

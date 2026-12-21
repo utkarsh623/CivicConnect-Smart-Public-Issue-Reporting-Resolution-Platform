@@ -4,6 +4,10 @@ import type {
   IssueImageRef,
   ListIssuesQuery,
   LocationResolutionResult,
+  MapIssuesQuery,
+  MapIssuesResponse,
+  NearbyIssuesQuery,
+  NearbyIssuesResponse,
   PublicIssueDetail,
   PublicIssueSummary,
 } from '@civicconnect/shared';
@@ -101,6 +105,7 @@ export async function fetchPublicIssues(
   if (query.status) search.set('status', query.status);
   if (query.severity) search.set('severity', query.severity);
   if (query.city) search.set('city', query.city);
+  if (query.bbox) search.set('bbox', query.bbox);
   if (query.sort) search.set('sort', query.sort);
   if (query.page) search.set('page', String(query.page));
   if (query.limit) search.set('limit', String(query.limit));
@@ -134,4 +139,38 @@ export async function fetchMyIssues(page = 1, limit = 20): Promise<PaginatedIssu
     limit: data.limit,
     total: data.total,
   };
+}
+
+export async function fetchMapIssues(query: Partial<MapIssuesQuery>): Promise<MapIssuesResponse> {
+  const search = new URLSearchParams();
+  if (query.bbox) search.set('bbox', query.bbox);
+  if (query.zoom !== undefined) search.set('zoom', String(query.zoom));
+  if (query.state) search.set('state', query.state);
+  if (query.district) search.set('district', query.district);
+  if (query.city) search.set('city', query.city);
+  if (query.category) search.set('category', query.category);
+  if (query.status) search.set('status', query.status);
+  if (query.severity) search.set('severity', query.severity);
+  if (query.mode) search.set('mode', query.mode);
+  if (query.limit) search.set('limit', String(query.limit));
+
+  const qs = search.toString();
+  const { data } = await apiFetch<MapIssuesResponse>(`/issues/map${qs ? `?${qs}` : ''}`);
+  return data;
+}
+
+export async function fetchNearbyIssues(query: NearbyIssuesQuery): Promise<NearbyIssuesResponse> {
+  const search = new URLSearchParams({
+    lng: String(query.lng),
+    lat: String(query.lat),
+    radius: String(query.radius),
+    page: String(query.page),
+    limit: String(query.limit),
+  });
+  if (query.category) search.set('category', query.category);
+  if (query.status) search.set('status', query.status);
+  if (query.severity) search.set('severity', query.severity);
+
+  const { data } = await apiFetch<NearbyIssuesResponse>(`/issues/nearby?${search.toString()}`);
+  return data;
 }

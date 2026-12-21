@@ -32,6 +32,22 @@ describe('Web Jurisdiction & Authority Explorer (Phase 3)', () => {
             }),
           );
         }
+        if (url.includes('/issues/map')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                ok: true,
+                mode: 'clusters',
+                zoom: 4.5,
+                totalInBbox: 0,
+                capped: false,
+                cellSizeDeg: 2,
+                items: [],
+              }),
+              { status: 200 },
+            ),
+          );
+        }
         if (url.includes('/geo/units')) {
           return Promise.resolve(
             new Response(
