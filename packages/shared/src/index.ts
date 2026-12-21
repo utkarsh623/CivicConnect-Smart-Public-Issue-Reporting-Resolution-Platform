@@ -10,6 +10,7 @@ export * from './constants/roles.js';
 export * from './constants/issueStatus.js';
 export * from './constants/categories.js';
 export * from './schemas/api.schema.js';
+export * from './schemas/apiKey.schema.js';
 export * from './schemas/auth.schema.js';
 export * from './schemas/geo.schema.js';
 export * from './schemas/issue.schema.js';

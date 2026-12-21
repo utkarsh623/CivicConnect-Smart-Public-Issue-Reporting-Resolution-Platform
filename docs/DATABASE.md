@@ -29,3 +29,7 @@
 ## Added Collection (Phase 9)
 
 - `abusereports`: moderation flag records (`targetType`: `ISSUE` | `COMMENT`, `targetId`, `issuePublicId`, `targetSummary`, `targetAuthorId`, `reporterId`, `reason`, `details`, `status`, `decidedBy`, `decidedByRole`, `decisionNote`, `decidedAt`), indexed `{ status: 1, createdAt: -1 }` and `{ targetType: 1, targetId: 1, reporterId: 1 }`.
+
+## Added Collection (Phase 12b)
+
+- `apikeys`: SHA-256 hashed public read-only API keys (`name`, `keyPrefix`, unique hidden `keyHash`, `scopes[]`, `rateLimitPerMin`, `createdBy`, `lastUsedAt`, `expiresAt`, `revokedAt`), indexed `{ createdAt: -1 }` and sparse `{ expiresAt: 1 }`.

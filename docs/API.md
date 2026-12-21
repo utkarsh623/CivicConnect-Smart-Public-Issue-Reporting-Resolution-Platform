@@ -127,9 +127,12 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 
 ## Interoperability & OpenAPI (`Phase 12a`)
 
-| Method | Path                                   | Auth   | Purpose                                                                           |
-| ------ | -------------------------------------- | ------ | --------------------------------------------------------------------------------- |
-| `GET`  | `/api/v1/openapi.json`                 | Public | Machine-readable OpenAPI 3.1.0 specification                                      |
-| `GET`  | `/api/v1/open311/v2/services.json`     | Public | Open311 GeoReport v2 service codes (9 civic categories)                           |
-| `GET`  | `/api/v1/open311/v2/requests.json`     | Public | Read-only Open311 public requests (`status=open\|closed`, `service_code`, no PII) |
-| `GET`  | `/api/v1/open311/v2/requests/:id.json` | Public | Single public Open311 request (`404` when hidden or missing)                      |
+| Method   | Path                                   | Auth                 | Purpose                                                                           |
+| -------- | -------------------------------------- | -------------------- | --------------------------------------------------------------------------------- |
+| `GET`    | `/api/v1/openapi.json`                 | Public               | Machine-readable OpenAPI 3.1.0 specification                                      |
+| `GET`    | `/api/v1/open311/v2/services.json`     | Public               | Open311 GeoReport v2 service codes (9 civic categories)                           |
+| `GET`    | `/api/v1/open311/v2/requests.json`     | Public               | Read-only Open311 public requests (`status=open\|closed`, `service_code`, no PII) |
+| `GET`    | `/api/v1/open311/v2/requests/:id.json` | Public               | Single public Open311 request (`404` when hidden or missing)                      |
+| `GET`    | `/api/v1/admin/api-keys`               | `SUPER_ADMIN`        | List public API keys (prefix + metadata only, hashes never exposed)               |
+| `POST`   | `/api/v1/admin/api-keys`               | `SUPER_ADMIN` + CSRF | Create scoped read-only API key (raw `cc_pk_*` returned once, SHA-256 stored)     |
+| `DELETE` | `/api/v1/admin/api-keys/:id`           | `SUPER_ADMIN` + CSRF | Revoke API key immediately (audited via `AuditLog`)                               |

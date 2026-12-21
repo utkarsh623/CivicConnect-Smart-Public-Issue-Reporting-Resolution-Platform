@@ -27,6 +27,8 @@ import {
   createAdminConfigRouter,
   createPublicAnalyticsRouter,
 } from './modules/analytics/analytics.routes.js';
+import { createAdminApiKeysRouter } from './modules/apiKeys/apiKey.routes.js';
+import { createOptionalApiKeyMiddleware } from './modules/apiKeys/apiKey.service.js';
 import {
   createAuthoritiesAdminRouter,
   createAuthoritiesPublicRouter,
@@ -278,7 +280,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   apiV1.get('/openapi.json', (_req, res) => {
     res.status(200).json(OPENAPI_SPEC);
   });
-  apiV1.use('/open311/v2', createOpen311Router());
+  apiV1.use('/open311/v2', createOptionalApiKeyMiddleware('open311:read'), createOpen311Router());
+  apiV1.use('/admin/api-keys', createAdminApiKeysRouter({ requireAuth }));
   apiV1.use('/notifications', createNotificationsRouter({ requireAuth }));
   apiV1.use('/admin/geo', createGeoAdminRouter({ requireAuth }));
   apiV1.use('/admin/authorities', createAuthoritiesAdminRouter({ requireAuth }));
