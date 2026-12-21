@@ -1,0 +1,162 @@
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Clock, MapPin, ShieldCheck } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Link, useParams } from 'react-router-dom';
+import { fetchIssueDetail } from '../api/issuesApi';
+import { IssueStatusBadge } from '../components/IssueStatusBadge';
+
+export function IssueDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const { t } = useTranslation();
+
+  const detailQuery = useQuery({
+    queryKey: ['issues', 'detail', id],
+    queryFn: () => fetchIssueDetail(id ?? ''),
+    enabled: Boolean(id),
+  });
+
+  if (detailQuery.isPending) {
+    return <p className="text-sm text-slate-600 dark:text-slate-400">{t('issues.loadingList')}</p>;
+  }
+
+  if (detailQuery.isError || !detailQuery.data) {
+    return (
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+        <h1 className="text-xl font-bold">{t('pages.notFoundTitle')}</h1>
+        <Link
+          to="/issues"
+          className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 underline dark:text-teal-400"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>{t('issues.backToIssues')}</span>
+        </Link>
+      </section>
+    );
+  }
+
+  const issue = detailQuery.data;
+
+  return (
+    <div className="space-y-6">
+      <Link
+        to="/issues"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 hover:underline dark:text-teal-400"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        <span>{t('issues.backToIssues')}</span>
+      </Link>
+
+      <article className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="font-mono text-sm font-bold text-teal-800 dark:text-teal-300">
+            {issue.publicId}
+          </span>
+          <IssueStatusBadge status={issue.status} />
+        </div>
+
+        <h1 className="text-2xl font-bold">{issue.title}</h1>
+        <p className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
+          {issue.description}
+        </p>
+
+        <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950">
+          <div className="space-y-1.5">
+            <p>
+              <strong>{t('issues.categoryLabel')}:</strong> {t(`categories.${issue.category}`)}
+            </p>
+            <p>
+              <strong>{t('issues.severityLabel')}:</strong> {t(`severities.${issue.severity}`)}
+            </p>
+            <p>
+              <strong>{t('issues.priorityLabel')}:</strong> {issue.priorityScore}/100
+            </p>
+            <p>
+              <strong>{t('issues.reportedByLabel')}:</strong> {issue.reporter.displayName}
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="flex items-start gap-1.5">
+              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {[
+                  issue.address.locality,
+                  issue.address.city,
+                  issue.address.district,
+                  issue.address.state,
+                  issue.address.pincode,
+                ]
+                  .filter(Boolean)
+                  .join(', ') ||
+                  `${issue.location.coordinates[0]}, ${issue.location.coordinates[1]}`}
+              </span>
+            </p>
+            <p>
+              <strong>{t('issues.locationSourceLabel')}:</strong> {issue.locationSource}
+              {issue.locationAccuracyM !== null ? ` (±${issue.locationAccuracyM}m)` : ''}
+            </p>
+            <p className="flex items-start gap-1.5">
+              <ShieldCheck
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-700 dark:text-teal-400"
+                aria-hidden="true"
+              />
+              <span>
+                {issue.authority
+                  ? `${t('issues.onboardedPrefix')}: ${issue.authority.name}${issue.departmentName ? ` (${issue.departmentName})` : ''}`
+                  : t('issues.noAuthorityPublic')}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold">{t('issues.evidencePhotosTitle')}</h2>
+          {issue.images.length === 0 ? (
+            <p className="text-xs text-slate-600 dark:text-slate-400">{t('issues.noPhotos')}</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {issue.images.map((img) => (
+                <a
+                  key={img.url}
+                  href={img.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800"
+                >
+                  <img
+                    src={img.url}
+                    alt={`${issue.title} evidence`}
+                    className="h-48 w-full object-cover"
+                  />
+                </a>
+              ))}
+            </div>
+          )}
+        </section>
+      </article>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center gap-2">
+          <Clock className="h-4 w-4 text-teal-700 dark:text-teal-400" aria-hidden="true" />
+          <h2 className="text-base font-semibold">{t('issues.timelineTitle')}</h2>
+        </div>
+        <ol className="mt-4 space-y-3">
+          {issue.history.map((entry) => (
+            <li
+              key={entry.id}
+              className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <IssueStatusBadge status={entry.to} />
+                <span className="text-slate-500">{new Date(entry.createdAt).toLocaleString()}</span>
+              </div>
+              {entry.remarks && (
+                <p className="mt-1.5 text-slate-700 dark:text-slate-300">{entry.remarks}</p>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+}

@@ -95,9 +95,14 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
 
     renderRoute('/account');
 
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /sign in to civicconnect/i })).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(
+          screen.getByRole('heading', { name: /sign in to civicconnect/i }),
+        ).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
 
     fireEvent.change(screen.getByLabelText(/email address/i), {
       target: { value: 'asha@example.in' },
@@ -169,7 +174,7 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
 
     renderRoute('/register');
 
-    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'Ravi' } });
+    fireEvent.change(await screen.findByLabelText(/full name/i), { target: { value: 'Ravi' } });
     fireEvent.change(screen.getByLabelText(/email address/i), {
       target: { value: 'ravi@example.in' },
     });
@@ -305,14 +310,14 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
     );
 
     renderRoute('/verify-email?token=verify_token_12345678');
-    fireEvent.click(screen.getByRole('button', { name: /verify email/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /verify email/i }));
     await waitFor(() => {
       expect(screen.getByText(/email verified successfully/i)).toBeInTheDocument();
     });
     cleanup();
 
     renderRoute('/forgot-password');
-    fireEvent.change(screen.getByLabelText(/email address/i), {
+    fireEvent.change(await screen.findByLabelText(/email address/i), {
       target: { value: 'asha@example.in' },
     });
     fireEvent.click(screen.getByRole('button', { name: /send reset link/i }));
@@ -322,7 +327,7 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
     cleanup();
 
     renderRoute('/reset-password?token=reset_token_1234567890');
-    fireEvent.change(screen.getByLabelText(/new password/i), {
+    fireEvent.change(await screen.findByLabelText(/new password/i), {
       target: { value: 'StrongNewPass123' },
     });
     fireEvent.click(screen.getByRole('button', { name: /update password/i }));

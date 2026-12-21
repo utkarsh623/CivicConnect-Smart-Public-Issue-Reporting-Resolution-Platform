@@ -80,6 +80,9 @@ export function AppShell({
             <NavLink to="/explore" className={navLinkClass}>
               {t('nav.explore')}
             </NavLink>
+            <NavLink to="/issues" className={navLinkClass}>
+              {t('nav.publicIssues')}
+            </NavLink>
             <NavLink to="/report" className={navLinkClass}>
               {t('nav.report')}
             </NavLink>
@@ -88,6 +91,9 @@ export function AppShell({
             </NavLink>
             {user ? (
               <>
+                <NavLink to="/my-reports" className={navLinkClass}>
+                  {t('nav.myReports')}
+                </NavLink>
                 <NavLink to="/account" className={navLinkClass}>
                   {t('nav.account')}
                 </NavLink>
