@@ -70,26 +70,46 @@ export default tseslint.config(
           pattern: 'apps/web/src/features/*',
           capture: ['featureName'],
         },
-        { type: 'shared', pattern: ['apps/web/src/components/*', 'apps/web/src/lib/*'] },
+        {
+          type: 'shared',
+          pattern: ['apps/web/src/components/*', 'apps/web/src/lib/*'],
+        },
+        { type: 'locale', pattern: 'apps/web/src/locales/*' },
       ],
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      'boundaries/element-types': [
+      'boundaries/dependencies': [
         'error',
         {
-          default: 'allow',
-          rules: [
+          default: 'disallow',
+          policies: [
             {
-              from: 'feature',
-              disallow: [['feature', { featureName: '!${from.featureName}' }]],
+              from: { element: { type: 'shared' } },
+              allow: { to: { element: { types: ['shared', 'locale'] } } },
+              message: 'Shared components/lib must not depend on features or app.',
+            },
+            {
+              from: { element: { type: 'feature' } },
+              allow: {
+                to: {
+                  element: [
+                    { type: 'shared' },
+                    {
+                      type: 'feature',
+                      captured: {
+                        featureName: '{{ from.element.captured.featureName }}',
+                      },
+                    },
+                  ],
+                },
+              },
               message:
                 'Features must not import directly from other features; share via components/ or lib/.',
             },
             {
-              from: 'shared',
-              disallow: ['feature', 'app'],
-              message: 'Shared components/lib must not depend on features or app.',
+              from: { element: { type: 'app' } },
+              allow: { to: { element: { types: ['shared', 'feature', 'app'] } } },
             },
           ],
         },
