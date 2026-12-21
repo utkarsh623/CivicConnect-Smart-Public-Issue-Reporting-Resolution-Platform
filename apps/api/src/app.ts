@@ -8,6 +8,7 @@ import type { CookieConfig } from './lib/cookies.js';
 import { AppError, notFound } from './lib/errors.js';
 import { logger as defaultLogger } from './lib/logger.js';
 import { MemoryMailer, type Mailer } from './lib/mailer.js';
+import { createMetricsBundle, type MetricsBundle } from './lib/metrics.js';
 import { pingMongo } from './lib/mongo.js';
 import { createOptionalAuth, createRequireAuth } from './middleware/auth.middleware.js';
 import { createCaptchaMiddleware, type CaptchaConfig } from './middleware/captcha.middleware.js';
@@ -66,6 +67,8 @@ export interface CreateAppOptions {
   redisClient?: Redis | null | undefined;
   captchaConfig?: CaptchaConfig | undefined;
   securityContactEmail?: string | undefined;
+  metricsAuthToken?: string | undefined;
+  metrics?: MetricsBundle | undefined;
   rateLimitConfig?:
     | {
         authMax?: number | undefined;
@@ -133,6 +136,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const optionalAuth = createOptionalAuth(authConfig.jwtAccessSecret);
   const captchaMiddleware = createCaptchaMiddleware(options.captchaConfig ?? { provider: 'none' });
   const securityContactEmail = options.securityContactEmail ?? 'security@civicconnect.example.in';
+  const metrics =
+    options.metrics ??
+    createMetricsBundle({
+      metricsAuthToken: options.metricsAuthToken,
+      collectDefaults: nodeEnv !== 'test',
+    });
   const rateLimiters = createAuthRateLimiters({
     redisClient: options.redisClient,
     authMax: options.rateLimitConfig?.authMax ?? (nodeEnv === 'test' ? 100 : 30),
@@ -153,6 +162,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   }
 
   app.use(requestIdMiddleware);
+  app.use(metrics.httpMetricsMiddleware);
   if (options.enableHttpLogs !== false) {
     app.use(createHttpLoggerMiddleware(options.logger ?? defaultLogger));
   }
@@ -219,6 +229,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
       );
   });
 
+  app.get('/metrics', metrics.metricsHandler);
   app.use('/', createSystemProbeRouter({ readinessCheckers, environment: nodeEnv }));
 
   const apiV1 = express.Router();

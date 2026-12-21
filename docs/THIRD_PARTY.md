@@ -22,11 +22,14 @@ Every external template, asset, dataset, or code snippet reused in CivicConnect 
 
 ## Map Tiles & Frontend Map Engine
 
-| Name                  | URL                                        | License / Attribution                                             | Usage in CivicConnect                                                 |
-| --------------------- | ------------------------------------------ | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
-| MapLibre GL JS 6.23.0 | https://github.com/maplibre/maplibre-gl-js | BSD-3-Clause                                                      | Interactive WebGL map, clustering, heatmaps & pin picker (`apps/web`) |
-| OpenFreeMap (Liberty) | https://openfreemap.org                    | MIT stack; `© OpenFreeMap © OpenMapTiles Data from OpenStreetMap` | Default dev/MVP vector style URL (`VITE_MAP_TILE_STYLE_URL`)          |
-| Recharts 3.11.3       | https://github.com/recharts/recharts       | MIT                                                               | Lazy-loaded analytics trend & category charts (`apps/web`)            |
+| Name                  | URL                                            | License / Attribution                                             | Usage in CivicConnect                                                                                              |
+| --------------------- | ---------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| MapLibre GL JS 6.23.0 | https://github.com/maplibre/maplibre-gl-js     | BSD-3-Clause                                                      | Interactive WebGL map, clustering, heatmaps & pin picker (`apps/web`)                                              |
+| OpenFreeMap (Liberty) | https://openfreemap.org                        | MIT stack; `© OpenFreeMap © OpenMapTiles Data from OpenStreetMap` | Default dev/MVP vector style URL (`VITE_MAP_TILE_STYLE_URL`)                                                       |
+| Recharts 3.11.3       | https://github.com/recharts/recharts           | MIT                                                               | Lazy-loaded analytics trend & category charts (`apps/web`)                                                         |
+| prom-client 15.1.3    | https://github.com/siimon/prom-client          | Apache-2.0                                                        | Prometheus metrics registry & HTTP histogram (`apps/api`; deprecated upstream in favor of `@prometheus-io/client`) |
+| @sentry/node 11.28.0  | https://github.com/getsentry/sentry-javascript | MIT                                                               | Opt-in API error tracking with PII scrubbing (`apps/api`)                                                          |
+| @sentry/react 11.28.0 | https://github.com/getsentry/sentry-javascript | MIT                                                               | Opt-in Web error tracking with PII scrubbing (`apps/web`)                                                          |
 
 ## Container Images Used in Local Dev / Infra
 

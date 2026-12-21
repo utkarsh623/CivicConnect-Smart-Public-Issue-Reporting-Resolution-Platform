@@ -4,12 +4,13 @@
 
 ## System & Probe Endpoints
 
-| Method | Path                        | Auth   | Purpose                                               |
-| ------ | --------------------------- | ------ | ----------------------------------------------------- |
-| `GET`  | `/health`, `/api/v1/health` | Public | Liveness probe (`200`)                                |
-| `GET`  | `/ready`, `/api/v1/ready`   | Public | Readiness probe (`200` if Mongo+Redis up, else `503`) |
-| `GET`  | `/api/v1/meta`              | Public | App name, tagline, independent disclosure, 112 notice |
-| `GET`  | `/.well-known/security.txt` | Public | RFC 9116 vulnerability disclosure policy & languages  |
+| Method | Path                        | Auth                                                       | Purpose                                                                      |
+| ------ | --------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `GET`  | `/health`, `/api/v1/health` | Public                                                     | Liveness probe (`200`)                                                       |
+| `GET`  | `/ready`, `/api/v1/ready`   | Public                                                     | Readiness probe (`200` if Mongo+Redis up, else `503`)                        |
+| `GET`  | `/metrics`                  | Bearer / `X-Metrics-Token` (when `METRICS_AUTH_TOKEN` set) | Prometheus text format (`prom-client` default + custom RED & domain metrics) |
+| `GET`  | `/api/v1/meta`              | Public                                                     | App name, tagline, independent disclosure, 112 notice                        |
+| `GET`  | `/.well-known/security.txt` | Public                                                     | RFC 9116 vulnerability disclosure policy & languages                         |
 
 ## Authentication & Sessions (`/api/v1/auth/*`)
 

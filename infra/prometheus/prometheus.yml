@@ -2,13 +2,16 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+rule_files:
+  - /etc/prometheus/alerts.yml
+
 scrape_configs:
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']
 
-  # API /metrics endpoint will be enabled and scraped in Phase 10 (Observability)
   - job_name: 'civicconnect-api'
     metrics_path: /metrics
+    # Set authorization.credentials when METRICS_AUTH_TOKEN is enabled in staging/prod
     static_configs:
       - targets: ['api:4000']
