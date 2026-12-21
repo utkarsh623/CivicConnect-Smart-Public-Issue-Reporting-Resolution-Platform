@@ -10,7 +10,6 @@ import {
   type CreateIssueInput,
   type IssueCategory,
   type IssueHistoryEntry,
-  type IssueSeverity,
   type ListIssuesQuery,
   type MapClusterFeature,
   type MapIssuesQuery,
@@ -29,20 +28,17 @@ import { recordAuditEvent } from '../audit/auditLog.repository.js';
 import { AuthorityModel } from '../authorities/authority.model.js';
 import { toAuthorityPublicSummary } from '../authorities/authority.service.js';
 import { resolveLocationAndAuthority } from '../geo/geo.service.js';
+import { getScoringConfig } from '../config/scoringConfig.service.js';
+import { findDuplicateCandidates } from './duplicate.service.js';
 import { nextIssuePublicId } from './counter.model.js';
 import { IssueModel, type IssueDocument } from './issue.model.js';
 import { IssueHistoryModel, type IssueHistoryDocument } from './issueHistory.model.js';
+import { computePriorityScore } from './priority.service.js';
+import { UpvoteModel } from './upvote.model.js';
 import {
   findAuthorityManagerIds,
   type NotificationDispatcher,
 } from '../notifications/notification.service.js';
-
-const SEVERITY_BASELINE: Record<IssueSeverity, number> = {
-  LOW: 25,
-  MEDIUM: 50,
-  HIGH: 75,
-  CRITICAL: 100,
-};
 
 export function toPublicSummary(
   doc: IssueDocument,
@@ -81,6 +77,14 @@ export function toPublicSummary(
     },
     affectedCount: doc.affectedCount,
     priorityScore: doc.priorityScore,
+    priorityBreakdown: {
+      severity: doc.priorityBreakdown?.severity ?? 50,
+      impact: doc.priorityBreakdown?.impact ?? 50,
+      affected: doc.priorityBreakdown?.affected ?? 25,
+      time: doc.priorityBreakdown?.time ?? 0,
+      score: doc.priorityBreakdown?.score ?? doc.priorityScore,
+    },
+    clusterSize: doc.clusterSize ?? 1,
     slaDueAt: doc.slaDueAt ? doc.slaDueAt.toISOString() : null,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
@@ -140,14 +144,36 @@ export async function createIssue(
     category: input.category,
   });
 
+  const [scoringConfig, possibleDuplicates] = await Promise.all([
+    getScoringConfig(),
+    findDuplicateCandidates({
+      title: input.title,
+      description: input.description,
+      category: input.category,
+      coordinates: [lng, lat],
+    }),
+  ]);
+
   const activeAuthority =
     resolution.routing.status === 'AUTHORITY_ACTIVE' ? resolution.routing.authority : null;
-  const slaDueAt = activeAuthority
-    ? new Date(Date.now() + activeAuthority.defaultSlaHours * 3600_000)
-    : null;
+  const slaHours =
+    activeAuthority?.defaultSlaHours ??
+    scoringConfig.defaultSlaHoursBySeverity[input.severity] ??
+    72;
+  const slaDueAt = activeAuthority ? new Date(Date.now() + slaHours * 3600_000) : null;
 
-  const severityBase = SEVERITY_BASELINE[input.severity];
-  const priorityScore = Math.round(0.4 * severityBase + 0.3 * 50 + 0.2 * 15);
+  const createdAt = new Date();
+  const priorityBreakdown = computePriorityScore(
+    {
+      severity: input.severity,
+      category: input.category,
+      affectedCount: 1,
+      createdAt,
+      slaDueAt,
+    },
+    scoringConfig,
+    createdAt,
+  );
   const reporterFirstName = actor.name.trim().split(/\s+/)[0] || 'Citizen';
   const publicId = await nextIssuePublicId();
 
@@ -189,14 +215,11 @@ export async function createIssue(
       takenAt: img.takenAt ? new Date(img.takenAt) : null,
     })),
     status: 'SUBMITTED',
-    priorityScore,
-    priorityBreakdown: {
-      severity: severityBase,
-      impact: 50,
-      affected: 15,
-      time: 0,
-    },
+    priorityScore: priorityBreakdown.score,
+    priorityBreakdown,
     affectedCount: 1,
+    clusterSize: 1,
+    possibleDuplicates,
     reportedBy: new mongoose.Types.ObjectId(actor.id),
     reporterFirstName,
     anonymousDisplay: input.anonymousDisplay,
@@ -264,6 +287,7 @@ export function buildIssueDetailFromParts(
   authMap: Map<string, AuthorityPublicSummary>,
   historyDocs: IssueHistoryDocument[],
   viewer?: PolicyActor | null,
+  extras?: { hasUpvoted?: boolean | undefined },
 ): PublicIssueDetail {
   const resource = {
     reportedBy: doc.reportedBy.toString(),
@@ -328,6 +352,21 @@ export function buildIssueDetailFromParts(
     assignedToName: doc.assignedToName ?? null,
     rejectionReasonCode: doc.rejectionReasonCode ?? null,
     duplicateOfId: doc.duplicateOf ? doc.duplicateOf.toString() : null,
+    possibleDuplicates: (doc.possibleDuplicates ?? []).map((dup) => ({
+      issueId: dup.issueId,
+      publicId: dup.publicId,
+      title: dup.title,
+      status: dup.status,
+      category: dup.category,
+      affectedCount: dup.affectedCount,
+      distanceM: dup.distanceM,
+      geoScore: dup.geoScore,
+      textScore: dup.textScore,
+      timeScore: dup.timeScore,
+      score: dup.score,
+      isStrongMatch: dup.isStrongMatch,
+    })),
+    hasUpvoted: extras?.hasUpvoted ?? false,
     resolvedAt: doc.resolvedAt ? doc.resolvedAt.toISOString() : null,
     closedAt: doc.closedAt ? doc.closedAt.toISOString() : null,
     reopenCount: doc.reopenCount,
@@ -426,12 +465,20 @@ export async function getIssueByIdOrPublicId(
     }
   }
 
-  const [authMap, historyDocs] = await Promise.all([
+  const [authMap, historyDocs, existingUpvote] = await Promise.all([
     buildAuthorityMap([doc]),
     IssueHistoryModel.find({ issueId: doc._id }).sort({ createdAt: 1 }).exec(),
+    viewer && mongoose.Types.ObjectId.isValid(viewer.id)
+      ? UpvoteModel.exists({
+          issueId: doc._id,
+          userId: new mongoose.Types.ObjectId(viewer.id),
+        }).exec()
+      : Promise.resolve(null),
   ]);
 
-  return buildIssueDetailFromParts(doc, authMap, historyDocs, viewer);
+  return buildIssueDetailFromParts(doc, authMap, historyDocs, viewer, {
+    hasUpvoted: Boolean(existingUpvote),
+  });
 }
 
 export async function listUserIssues(userId: string, page: number, limit: number) {

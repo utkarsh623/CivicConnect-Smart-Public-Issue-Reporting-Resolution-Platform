@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Clock, MapPin, ShieldCheck } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Clock, MapPin, ShieldCheck, ThumbsUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import type { PublicUser } from '@civicconnect/shared';
-import { fetchIssueDetail } from '../api/issuesApi';
+import { fetchIssueDetail, removeIssueUpvote, upvoteIssue } from '../api/issuesApi';
 import { IssueCommentsPanel } from '../components/IssueCommentsPanel';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
 import { IssueWorkflowPanel } from '../components/IssueWorkflowPanel';
@@ -11,11 +11,20 @@ import { IssueWorkflowPanel } from '../components/IssueWorkflowPanel';
 export function IssueDetailPage({ user = null }: { user?: PublicUser | null | undefined }) {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
 
   const detailQuery = useQuery({
     queryKey: ['issues', 'detail', id],
     queryFn: () => fetchIssueDetail(id ?? ''),
     enabled: Boolean(id),
+  });
+
+  const upvoteMutation = useMutation({
+    mutationFn: (currentlyUpvoted: boolean) =>
+      currentlyUpvoted ? removeIssueUpvote(id ?? '') : upvoteIssue(id ?? ''),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['issues', 'detail', id] });
+    },
   });
 
   if (detailQuery.isPending) {
@@ -61,6 +70,81 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
         <p className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
           {issue.description}
         </p>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {user?.isEmailVerified ? (
+            <button
+              type="button"
+              disabled={upvoteMutation.isPending}
+              aria-pressed={Boolean(issue.hasUpvoted)}
+              onClick={() => upvoteMutation.mutate(Boolean(issue.hasUpvoted))}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                issue.hasUpvoted
+                  ? 'border-teal-700 bg-teal-700 text-white dark:bg-teal-600'
+                  : 'border-teal-700 text-teal-800 hover:bg-teal-50 dark:border-teal-500 dark:text-teal-300 dark:hover:bg-teal-950/40'
+              }`}
+            >
+              <ThumbsUp className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {issue.hasUpvoted ? t('smart.upvotedLabel') : t('smart.upvoteBtn')} (
+                {issue.affectedCount})
+              </span>
+            </button>
+          ) : (
+            <span className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-300">
+              <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('smart.affectedCountLabel', { count: issue.affectedCount })}</span>
+            </span>
+          )}
+          {(issue.clusterSize ?? 1) > 1 && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+              {t('smart.clusterBadge', { count: issue.clusterSize ?? 1 })}
+            </span>
+          )}
+        </div>
+
+        {issue.priorityBreakdown && (
+          <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-4 text-xs dark:border-teal-900 dark:bg-teal-950/20">
+            <p className="font-semibold text-teal-900 dark:text-teal-200">
+              {t('smart.priorityBreakdownTitle')} ({issue.priorityScore}/100)
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <span>
+                {t('smart.factorSeverity')}: <strong>{issue.priorityBreakdown.severity}</strong>
+              </span>
+              <span>
+                {t('smart.factorImpact')}: <strong>{issue.priorityBreakdown.impact}</strong>
+              </span>
+              <span>
+                {t('smart.factorAffected')}: <strong>{issue.priorityBreakdown.affected}</strong>
+              </span>
+              <span>
+                {t('smart.factorWaiting')}: <strong>{issue.priorityBreakdown.time}</strong>
+              </span>
+            </div>
+          </div>
+        )}
+
+        {issue.possibleDuplicates && issue.possibleDuplicates.length > 0 && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs dark:border-amber-800 dark:bg-amber-950/30">
+            <p className="font-semibold text-amber-900 dark:text-amber-200">
+              {t('smart.possibleDuplicatesTitle')}
+            </p>
+            <ul className="mt-2 space-y-1">
+              {issue.possibleDuplicates.map((dup) => (
+                <li key={dup.issueId}>
+                  <Link
+                    to={`/issues/${dup.publicId}`}
+                    className="font-medium text-teal-800 underline dark:text-teal-300"
+                  >
+                    {dup.publicId}: {dup.title}
+                  </Link>{' '}
+                  ({dup.distanceM}m, {Math.round(dup.score * 100)}%)
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-950">
           <div className="space-y-1.5">

@@ -46,3 +46,8 @@ Short phase-by-phase notes recording ideas borrowed and changes made (zero code 
 
 - **`socketio/socket.io` v4.8.4 & `@socket.io/redis-adapter` v8.3.0:** Authenticated WebSocket handshakes with the same `cc_access` HttpOnly JWT cookie used on REST routes, assigned rooms exclusively server-side, persisted every notification in MongoDB prior to socket emission, and validated two-instance fanout across two separate HTTP/Socket.IO servers bridged by a Redis pub/sub adapter interface.
 - **`bullmq` v6.9.0:** Wired BullMQ `Queue`/`Worker` (3 attempts, exponential backoff) when Redis is ready, paired with an in-process exponential-retry fallback queue so Dockerless local dev and automated tests verify retry semantics without requiring a local Redis daemon.
+
+## Phase 8 — Smart Features, Hotspots, Analytics & Safe CSV Export
+
+- **Unicode-Aware Duplicate Matching (EN + HI):** Implemented deterministic `geoScore` + Jaccard token similarity + `timeScore` over `$geoNear` (`2dsphere` index) using `/[\p{L}\p{M}\p{N}]+/gu` so Devanagari combining vowel marks and halants stay intact alongside English tokens.
+- **MongoDB `$facet` + `explain()` Indexing & `recharts` v3.11.3 (MIT):** Combined scoped KPIs, monthly trends, category/severity/state/authority metrics in a single `$facet` pipeline backed by `{ visibility: 1, createdAt: -1, status: 1 }` (`IXSCAN` verified in tests); lazy-loaded `recharts` charts out of the main bundle and neutralized CSV formula injection on exports.

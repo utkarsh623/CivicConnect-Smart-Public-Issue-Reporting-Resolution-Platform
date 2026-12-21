@@ -1,6 +1,6 @@
 # CivicConnect Database Design
 
-> Status: **Phase 7 — Notifications, SLA Tracking & Scheduled Jobs**
+> Status: **Phase 8 — Upvotes, Scoring Config & Analytics Indexes**
 
 ## Planned Engines
 
@@ -20,6 +20,12 @@
 - `notifications`: persisted alert inbox (`userId`, `issueId`, `issuePublicId`, `type`, `title`, `body`, `readAt`, `channels`), indexed `{ userId: 1, createdAt: -1 }` and `{ userId: 1, readAt: 1 }`.
 - `issues` also tracks `slaState` (`ON_TRACK` | `AT_RISK` | `OVERDUE`), `slaAlertedAt`, and `slaEscalatedAt`.
 
-## Planned Collections (Phase 8)
+## Added Collections & Indexes (Phase 8)
 
-- `upvotes` (unique `{issueId, userId}`), `reports`
+- `upvotes`: unique compound index `{ issueId: 1, userId: 1 }` enforcing one atomic upvote per user per issue, plus `{ userId: 1, createdAt: -1 }`.
+- `scoringconfigs`: singleton `key: 'scoring'` document storing admin-editable priority weights, severity/category impact scores, SLA fallbacks, and duplicate radii/thresholds.
+- `issues` additions: `clusterSize`, `possibleDuplicates[]`, `priorityBreakdown.score`, plus analytics indexes `{ visibility: 1, createdAt: -1, status: 1 }`, `{ 'address.state': 1, createdAt: -1 }`, `{ authorityId: 1, createdAt: -1 }`, and `{ category: 1, createdAt: -1 }` (verified via `explain('executionStats')` using `IXSCAN`).
+
+## Planned Collections (Phase 9)
+
+- `reports` (content/abuse moderation flags).

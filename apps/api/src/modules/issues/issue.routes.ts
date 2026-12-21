@@ -3,6 +3,7 @@ import type { RateLimitRequestHandler } from 'express-rate-limit';
 import { z } from 'zod';
 import {
   assignIssueSchema,
+  checkDuplicatesInputSchema,
   confirmIssueSchema,
   createCommentSchema,
   createIssueSchema,
@@ -12,6 +13,7 @@ import {
   reopenIssueSchema,
   transitionIssueStatusSchema,
   type AssignIssueInput,
+  type CheckDuplicatesInput,
   type ConfirmIssueInput,
   type CreateCommentInput,
   type CreateIssueInput,
@@ -24,6 +26,7 @@ import {
 import { unauthorized } from '../../lib/errors.js';
 import { requirePolicy } from '../../middleware/auth.middleware.js';
 import { validateRequest } from '../../middleware/validate.middleware.js';
+import { findDuplicateCandidates } from './duplicate.service.js';
 import {
   createIssue,
   getIssueByIdOrPublicId,
@@ -31,6 +34,7 @@ import {
   getNearbyIssues,
   listPublicIssues,
 } from './issue.service.js';
+import { addIssueUpvote, removeIssueUpvote } from './upvote.service.js';
 import type { NotificationDispatcher } from '../notifications/notification.service.js';
 import {
   assignIssue,
@@ -49,6 +53,7 @@ export function createIssuesRouter(options: {
   requireAuth: RequestHandler;
   optionalAuth: RequestHandler;
   issueCreateLimiter: RateLimitRequestHandler;
+  upvoteLimiter?: RateLimitRequestHandler | undefined;
   notifier?: NotificationDispatcher | undefined;
 }): Router {
   const router = Router();
@@ -94,6 +99,17 @@ export function createIssuesRouter(options: {
       const query = (res.locals.validated as { query: NearbyIssuesQuery }).query;
       const result = await getNearbyIssues(query);
       res.status(200).json(result);
+    },
+  );
+
+  router.post(
+    '/check-duplicates',
+    options.optionalAuth,
+    validateRequest({ body: checkDuplicatesInputSchema }),
+    async (_req: Request, res: Response) => {
+      const body = (res.locals.validated as { body: CheckDuplicatesInput }).body;
+      const candidates = await findDuplicateCandidates(body);
+      res.status(200).json({ ok: true, candidates });
     },
   );
 
@@ -201,6 +217,34 @@ export function createIssuesRouter(options: {
         options.notifier,
       );
       res.status(200).json({ ok: true, issue });
+    },
+  );
+
+  const upvoteMiddlewares: RequestHandler[] = options.upvoteLimiter
+    ? [options.requireAuth, options.upvoteLimiter, requirePolicy('issue:upvote')]
+    : [options.requireAuth, requirePolicy('issue:upvote')];
+
+  router.post(
+    '/:id/upvote',
+    ...upvoteMiddlewares,
+    validateRequest({ params: issueIdParamSchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { id } = (res.locals.validated as { params: { id: string } }).params;
+      const result = await addIssueUpvote(req.authUser, id);
+      res.status(200).json(result);
+    },
+  );
+
+  router.delete(
+    '/:id/upvote',
+    ...upvoteMiddlewares,
+    validateRequest({ params: issueIdParamSchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { id } = (res.locals.validated as { params: { id: string } }).params;
+      const result = await removeIssueUpvote(req.authUser, id);
+      res.status(200).json(result);
     },
   );
 

@@ -11,6 +11,7 @@ import {
   type authorityPublicSummarySchema,
   type routingStatusSchema,
 } from './geo.schema.js';
+import type { DuplicateCandidate, PriorityBreakdown } from './smart.schema.js';
 
 export const LOCATION_SOURCES = ['GPS', 'MANUAL_PIN'] as const;
 export const locationSourceSchema = z.enum(LOCATION_SOURCES);
@@ -186,6 +187,8 @@ export interface PublicIssueSummary {
   };
   affectedCount: number;
   priorityScore: number;
+  priorityBreakdown?: PriorityBreakdown | undefined;
+  clusterSize?: number | undefined;
   slaDueAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -219,6 +222,8 @@ export interface PublicIssueDetail extends PublicIssueSummary {
   assignedToName: string | null;
   rejectionReasonCode: z.infer<typeof rejectionReasonCodeSchema> | null;
   duplicateOfId: string | null;
+  possibleDuplicates?: DuplicateCandidate[] | undefined;
+  hasUpvoted?: boolean | undefined;
   resolvedAt: string | null;
   closedAt: string | null;
   reopenCount: number;

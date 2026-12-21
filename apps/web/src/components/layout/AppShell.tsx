@@ -104,6 +104,13 @@ export function AppShell({
                     {t('nav.staffQueue')}
                   </NavLink>
                 )}
+                {(user.role === 'DEPARTMENT_MANAGER' ||
+                  user.role === 'STATE_ADMIN' ||
+                  user.role === 'SUPER_ADMIN') && (
+                  <NavLink to="/admin" className={navLinkClass}>
+                    {t('nav.adminDashboard')}
+                  </NavLink>
+                )}
                 <NavLink to="/account" className={navLinkClass}>
                   {t('nav.account')}
                 </NavLink>

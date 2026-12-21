@@ -20,6 +20,7 @@ import {
   MAX_IMAGES_PER_ISSUE,
   MAX_UPLOAD_BYTES,
   type CreateIssueInput,
+  type DuplicateCandidate,
   type IssueCategory,
   type IssueImageRef,
   type LocationResolutionResult,
@@ -28,6 +29,7 @@ import {
 } from '@civicconnect/shared';
 import { ApiClientError } from '../../../lib/apiClient';
 import {
+  checkIssueDuplicates,
   createIssueReport,
   resolveJurisdictionForPin,
   uploadAndVerifyIssuePhoto,
@@ -58,6 +60,34 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
   const [draft, setDraft] = useState<IssueFormDraft>(() => loadDraft() ?? createInitialDraft());
   const [hasSavedDraftBanner, setHasSavedDraftBanner] = useState(() => loadDraft() !== null);
   const [images, setImages] = useState<IssueImageRef[]>([]);
+  const [dupCandidates, setDupCandidates] = useState<DuplicateCandidate[]>([]);
+  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
+
+  const runDuplicateCheck = async () => {
+    const parsedLng = Number(draft.lng);
+    const parsedLat = Number(draft.lat);
+    if (
+      draft.title.trim().length < 3 ||
+      !Number.isFinite(parsedLng) ||
+      !Number.isFinite(parsedLat)
+    ) {
+      return;
+    }
+    setCheckingDuplicates(true);
+    try {
+      const results = await checkIssueDuplicates({
+        title: draft.title.trim(),
+        description: draft.description.trim(),
+        category: draft.category,
+        coordinates: [parsedLng, parsedLat],
+      });
+      setDupCandidates(results);
+    } catch {
+      // Non-blocking hint only; backend also checks on create
+    } finally {
+      setCheckingDuplicates(false);
+    }
+  };
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -873,6 +903,54 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               />
               <span>{t('issues.anonymousLabel')}</span>
             </label>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={checkingDuplicates || draft.title.trim().length < 3}
+                onClick={() => void runDuplicateCheck()}
+                className="min-h-10 rounded-xl border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-950 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                {checkingDuplicates ? t('smart.checkingDuplicates') : t('smart.checkDuplicatesBtn')}
+              </button>
+            </div>
+
+            {dupCandidates.length > 0 && (
+              <div
+                role="region"
+                aria-label={t('smart.duplicatePromptTitle')}
+                className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs dark:border-amber-800 dark:bg-amber-950/30"
+              >
+                <p className="font-semibold text-amber-950 dark:text-amber-100">
+                  {t('smart.duplicatePromptTitle')}
+                </p>
+                <p className="mt-1 text-amber-900 dark:text-amber-200">
+                  {t('smart.duplicatePromptBody')}
+                </p>
+                <ul className="mt-2 space-y-2">
+                  {dupCandidates.map((cand) => (
+                    <li
+                      key={cand.issueId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white p-2.5 dark:border-amber-900 dark:bg-slate-900"
+                    >
+                      <div>
+                        <span className="font-mono font-semibold">{cand.publicId}</span>:{' '}
+                        <span>{cand.title}</span>{' '}
+                        <span className="text-slate-500">
+                          ({cand.distanceM}m · {Math.round(cand.score * 100)}%)
+                        </span>
+                      </div>
+                      <Link
+                        to={`/issues/${cand.publicId}`}
+                        className="font-semibold text-teal-700 underline dark:text-teal-400"
+                      >
+                        {t('smart.viewAndUpvoteLink')}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {formError && (
               <div

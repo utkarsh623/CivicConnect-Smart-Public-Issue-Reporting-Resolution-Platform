@@ -1,6 +1,6 @@
 # CivicConnect API Specification
 
-> Status: **Phase 7 — Realtime Notifications, Email Queue & SLA Jobs**
+> Status: **Phase 8 — Smart Features, Hotspots, Analytics & CSV Export**
 
 ## System & Probe Endpoints
 
@@ -100,3 +100,17 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `PATCH` | `/api/v1/notifications/:id/read` | Authenticated (owner)  | Marks single notification read (`403` on IDOR attempt)                   |
 | `POST`  | `/api/v1/notifications/read-all` | Authenticated + CSRF   | Marks all caller's unread notifications read                             |
 | `WS`    | `/socket.io`                     | `cc_access` cookie JWT | Private server-assigned rooms (`user:`, `authority:`, `state:`, `role:`) |
+
+## Smart Features, Analytics & Config (`/api/v1/issues/*`, `/api/v1/analytics/*`, `/api/v1/admin/*`)
+
+| Method   | Path                                 | Auth                                  | Purpose                                                                                                            |
+| -------- | ------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `POST`   | `/api/v1/issues/check-duplicates`    | Public + CSRF (optional auth)         | Geo (`2dsphere`) + Hindi/English token similarity + time-decay duplicate candidates (never auto-merges)            |
+| `POST`   | `/api/v1/issues/:id/upvote`          | Verified user + CSRF + per-user limit | Atomic idempotent "I'm affected too" upvote; updates `affectedCount` & recomputes `priorityScore`                  |
+| `DELETE` | `/api/v1/issues/:id/upvote`          | Verified user + CSRF + per-user limit | Removes upvote and recomputes `priorityScore`                                                                      |
+| `GET`    | `/api/v1/analytics/hotspots`         | Public (cached 180s)                  | Grid-aggregated hotspot areas (`days`, `cellDeg`, `state`, `category`, `limit`)                                    |
+| `GET`    | `/api/v1/analytics/summary`          | Public (cached 180s)                  | Public transparency totals (issues, resolved/closed, active authorities, states)                                   |
+| `GET`    | `/api/v1/admin/analytics/overview`   | Manager / State / Super Admin         | Scoped `$facet` KPIs, SLA breach rate, avg resolve time, monthly trend, category/state/authority metrics, hotspots |
+| `GET`    | `/api/v1/admin/analytics/export.csv` | Manager / State / Super Admin         | Sanitized RFC 4180 CSV export with formula-injection neutralization (no reporter PII)                              |
+| `GET`    | `/api/v1/admin/config/scoring`       | `SUPER_ADMIN`                         | Fetches active priority/SLA/duplicate scoring configuration                                                        |
+| `PATCH`  | `/api/v1/admin/config/scoring`       | `SUPER_ADMIN` + CSRF                  | Updates scoring weights/thresholds (validated sum = 1.0, audited via `AuditLog`)                                   |
