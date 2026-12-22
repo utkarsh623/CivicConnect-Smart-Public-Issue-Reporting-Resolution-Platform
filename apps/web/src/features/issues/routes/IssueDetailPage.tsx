@@ -20,7 +20,7 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
   const queryClient = useQueryClient();
 
   const detailQuery = useQuery({
-    queryKey: ['issues', 'detail', id],
+    queryKey: ['issues', 'detail', id, user?.id],
     queryFn: () => fetchIssueDetail(id ?? ''),
     enabled: Boolean(id),
   });

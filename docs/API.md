@@ -101,7 +101,7 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `GET`   | `/api/v1/notifications`          | Authenticated          | Paginated caller notifications (`?unreadOnly=true`) + `unreadCount`      |
 | `PATCH` | `/api/v1/notifications/:id/read` | Authenticated (owner)  | Marks single notification read (`403` on IDOR attempt)                   |
 | `POST`  | `/api/v1/notifications/read-all` | Authenticated + CSRF   | Marks all caller's unread notifications read                             |
-| `WS`    | `/api/socket.io`                     | `cc_access` cookie JWT | Private server-assigned rooms (`user:`, `authority:`, `state:`, `role:`) |
+| `WS`    | `/api/socket.io`                 | `cc_access` cookie JWT | Private server-assigned rooms (`user:`, `authority:`, `state:`, `role:`) |
 
 ## Smart Features, Analytics & Config (`/api/v1/issues/*`, `/api/v1/analytics/*`, `/api/v1/admin/*`)
 

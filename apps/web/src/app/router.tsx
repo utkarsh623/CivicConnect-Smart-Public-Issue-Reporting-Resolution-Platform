@@ -4,6 +4,7 @@ import { AppShell } from '../components/layout/AppShell';
 import { ProtectedRoute, RoleGuard } from '../features/auth/components/ProtectedRoute';
 import { useAuth } from '../features/auth/hooks/useAuth';
 import { NotificationBell } from '../features/notifications/components/NotificationBell';
+import { SystemStatusPanel } from '../features/system/components/SystemStatusPanel';
 import { HomePage } from './pages/HomePage';
 import {
   AboutPage,
@@ -96,13 +97,13 @@ function RouteLoadingFallback() {
 }
 
 export function AppRoutes() {
-  const { user, logout } = useAuth();
+  const { user, logout, isLoading } = useAuth();
 
   return (
     <AppShell
       user={user}
       onLogout={() => void logout()}
-      notificationSlot={<NotificationBell user={user} />}
+      notificationSlot={<NotificationBell key={user?.id} user={user} />}
     >
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
@@ -110,12 +111,18 @@ export function AppRoutes() {
           <Route path="/explore" element={<ExplorePage />} />
           <Route path="/issues" element={<IssuesListPage />} />
           <Route path="/issues/:id" element={<IssueDetailPage user={user} />} />
-          <Route path="/report" element={<ReportIssuePage user={user} />} />
+          <Route path="/status" element={<SystemStatusPanel />} />
+          <Route
+            path="/report"
+            element={
+              isLoading ? <RouteLoadingFallback /> : <ReportIssuePage key={user?.id} user={user} />
+            }
+          />
           <Route
             path="/my-reports"
             element={
               <ProtectedRoute>
-                <MyReportsPage />
+                <MyReportsPage key={user?.id} userId={user?.id} />
               </ProtectedRoute>
             }
           />

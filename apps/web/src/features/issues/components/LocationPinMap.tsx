@@ -4,23 +4,25 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ensureMapLibreWorker,
+  INDIA_DEFAULT_CENTER,
   isWebGLSupported,
   MAP_ATTRIBUTION,
   MAP_STYLE_URL,
 } from '../lib/mapConfig';
 
 export function LocationPinMap({
-  lng,
-  lat,
+  pin,
   onChange,
 }: {
-  lng: number;
-  lat: number;
+  pin: [number, number] | null;
   onChange: (nextLng: number, nextLat: number) => void;
 }) {
+  const [lng, lat] = pin ?? INDIA_DEFAULT_CENTER;
+  const selected = Boolean(pin);
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const hasMarker = useRef(selected);
   const markerRef = useRef<Marker | null>(null);
   const onChangeRef = useRef(onChange);
   useEffect(() => {
@@ -37,15 +39,14 @@ export function LocationPinMap({
       container: containerRef.current,
       style: MAP_STYLE_URL,
       center: [lng, lat],
-      zoom: 13,
+      zoom: selected ? 13 : 4,
       attributionControl: false,
     });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     map.addControl(new AttributionControl({ customAttribution: MAP_ATTRIBUTION }), 'bottom-right');
 
-    const marker = new Marker({ color: '#0f766e', draggable: true })
-      .setLngLat([lng, lat])
-      .addTo(map);
+    const marker = new Marker({ color: '#0f766e', draggable: true }).setLngLat([lng, lat]);
+    if (selected) marker.addTo(map);
 
     marker.on('dragend', () => {
       const pos = marker.getLngLat();
@@ -56,7 +57,6 @@ export function LocationPinMap({
     });
 
     map.on('click', (e) => {
-      marker.setLngLat(e.lngLat);
       onChangeRef.current(
         Math.round(e.lngLat.lng * 1_000_000) / 1_000_000,
         Math.round(e.lngLat.lat * 1_000_000) / 1_000_000,
@@ -78,10 +78,20 @@ export function LocationPinMap({
 
   useEffect(() => {
     if (!markerRef.current || !mapRef.current) return;
-    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+    if (!selected) {
+      markerRef.current.remove();
+      hasMarker.current = false;
+      return;
+    }
     markerRef.current.setLngLat([lng, lat]);
-    mapRef.current.easeTo({ center: [lng, lat], duration: 350 });
-  }, [lng, lat]);
+    if (!hasMarker.current) markerRef.current.addTo(mapRef.current);
+    mapRef.current.easeTo({
+      center: [lng, lat],
+      ...(!hasMarker.current ? { zoom: 13 } : {}),
+      duration: 350,
+    });
+    hasMarker.current = true;
+  }, [lng, lat, selected]);
 
   if (!webglReady) {
     return (
@@ -93,7 +103,7 @@ export function LocationPinMap({
         <p className="font-semibold">{t('map.webglFallbackTitle')}</p>
         <p className="mt-1">{t('map.webglFallbackBody')}</p>
         <p className="mt-1 font-mono">
-          [{lng.toFixed(5)}, {lat.toFixed(5)}]
+          {selected ? `[${lng.toFixed(5)}, ${lat.toFixed(5)}]` : t('issues.locationRequired')}
         </p>
         <p className="mt-1 text-[11px]">{MAP_ATTRIBUTION}</p>
       </div>

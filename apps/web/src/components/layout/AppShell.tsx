@@ -183,6 +183,9 @@ export function AppShell({
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-2 sm:flex-row sm:justify-between">
           <span>{t('footer.note')}</span>
           <div className="flex flex-wrap justify-center gap-4">
+            <NavLink to="/status" className="underline hover:text-teal-700">
+              {t('home.status')}
+            </NavLink>
             <NavLink to="/privacy" className="underline hover:text-teal-700">
               {t('legal.privacyTitle')}
             </NavLink>

@@ -6,13 +6,13 @@ import { fetchMyIssues } from '../api/issuesApi';
 import { IssueCard } from '../components/IssueCard';
 import { loadQueuedReports, type OfflineQueuedReport } from '../lib/offlineDraftQueue';
 
-export function MyReportsPage() {
+export function MyReportsPage({ userId }: { userId: string | undefined }) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
-  const [queued] = useState<OfflineQueuedReport[]>(() => loadQueuedReports());
+  const [queued] = useState<OfflineQueuedReport[]>(() => loadQueuedReports(userId));
 
   const myQuery = useQuery({
-    queryKey: ['me', 'issues', page],
+    queryKey: ['me', 'issues', userId, page],
     queryFn: () => fetchMyIssues(page, 12),
   });
 
@@ -46,6 +46,14 @@ export function MyReportsPage() {
         </section>
       )}
 
+      {myQuery.isError && (
+        <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">
+          {t('issues.loadFailed')}{' '}
+          <button type="button" className="underline" onClick={() => void myQuery.refetch()}>
+            {t('system.retry')}
+          </button>
+        </p>
+      )}
       {myQuery.isPending && (
         <p className="text-sm text-slate-600 dark:text-slate-400">{t('issues.loadingList')}</p>
       )}

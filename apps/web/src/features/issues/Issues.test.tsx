@@ -10,6 +10,8 @@ import { setAppLanguage } from '../../lib/i18n';
 import { compressIssueImage } from './lib/imageCompress';
 import {
   clearDraft,
+  createInitialDraft,
+  saveDraft,
   enqueueOfflineReport,
   loadDraft,
   loadQueuedReports,
@@ -116,7 +118,10 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    delete window.turnstile;
   });
 
   it('completes 3-step report flow with GPS, signed upload, and publicId tracking receipt', async () => {
@@ -284,8 +289,18 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
       }),
     );
 
-    renderAt('/report');
+    const view = renderAt('/report');
     fireEvent.click(await screen.findByRole('button', { name: /3\. details & submit/i }));
+    expect(screen.getByLabelText(/longitude/i)).toHaveValue('');
+    expect(screen.getByLabelText(/latitude/i)).toHaveValue('');
+    expect(
+      screen
+        .getAllByRole('alert')
+        .some((alert) => alert.textContent?.includes('Choose a location')),
+    ).toBe(true);
+    expect(screen.queryByLabelText(/short issue summary/i)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/jump to city/i), { target: { value: 'Mumbai' } });
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }));
 
     fireEvent.change(screen.getByLabelText(/short issue summary/i), {
       target: { value: 'Open storm drain cover at lane 4' },
@@ -300,8 +315,105 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
 
     expect(await screen.findByText(/offline reports ready to sync \(1\)/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /submit queued reports/i }));
+    expect(loadQueuedReports(VERIFIED_USER.id)[0]?.payload.coordinates).toEqual([72.8777, 19.076]);
+    expect(loadDraft(VERIFIED_USER.id)).toBeNull();
+    view.unmount();
+    renderAt('/report');
+    fireEvent.click(await screen.findByRole('button', { name: /submit queued reports/i }));
     expect(await screen.findByText('CC-2026-000042')).toBeInTheDocument();
+  });
+
+  it('keeps verified photos across reload, offline save and sync, without clearing the next draft', async () => {
+    const image = {
+      objectKey: 'issues/2026/u-asha/clean.webp',
+      url: '/photo.webp',
+      thumbUrl: '/thumb.webp',
+      exifPresent: false,
+    };
+    const draft = {
+      ...createInitialDraft(),
+      step: 3 as const,
+      lng: '77.59',
+      lat: '12.97',
+      title: SAMPLE_ISSUE.title,
+      description: SAMPLE_ISSUE.description,
+      images: [image],
+    };
+    saveDraft(draft, VERIFIED_USER.id);
+    const submitted: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.endsWith('/issues') && init?.method === 'POST') {
+          if (typeof init.body === 'string') submitted.push(JSON.parse(init.body));
+          return Promise.resolve(Response.json({ issue: SAMPLE_DETAIL }));
+        }
+        return Promise.resolve(Response.json({ user: VERIFIED_USER }));
+      }),
+    );
+    const view = renderAt('/report');
+    fireEvent.click(await screen.findByRole('button', { name: /save to offline queue/i }));
+    expect(loadQueuedReports(VERIFIED_USER.id)[0]?.payload.images).toEqual([image]);
+    expect(loadQueuedReports('another-user')).toEqual([]);
+    expect(screen.queryByAltText(/uploaded civic evidence/i)).toBeNull();
+    view.unmount();
+    saveDraft({ ...draft, title: 'A second issue', images: [] }, VERIFIED_USER.id);
+    renderAt('/report');
+    fireEvent.click(await screen.findByRole('button', { name: /submit queued reports/i }));
+    expect(await screen.findByText(SAMPLE_DETAIL.publicId)).toBeInTheDocument();
+    expect(submitted).toEqual([expect.objectContaining({ images: [image] })]);
+    expect(loadQueuedReports(VERIFIED_USER.id)).toEqual([]);
+    expect(screen.getByLabelText(/short issue summary/i)).toHaveValue('A second issue');
+  });
+
+  it('retains the form when the browser refuses to save a report', async () => {
+    saveDraft(
+      {
+        ...createInitialDraft(),
+        step: 3,
+        lng: '77.59',
+        lat: '12.97',
+        title: SAMPLE_ISSUE.title,
+        description: SAMPLE_ISSUE.description,
+      },
+      VERIFIED_USER.id,
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json({ user: VERIFIED_USER }))),
+    );
+    renderAt('/report');
+    const save = await screen.findByRole('button', { name: /save to offline queue/i });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    fireEvent.click(save);
+    expect(screen.getByText(/could not save to the offline queue/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/short issue summary/i)).toHaveValue(SAMPLE_ISSUE.title);
+    expect(loadQueuedReports(VERIFIED_USER.id)).toEqual([]);
+  });
+
+  it('restores old text-only reports and ignores malformed records', () => {
+    const legacy = {
+      localId: 'old',
+      savedAt: '2026-01-01',
+      payload: {
+        category: 'STREETLIGHTS',
+        title: SAMPLE_ISSUE.title,
+        description: SAMPLE_ISSUE.description,
+        coordinates: [77.59, 12.97],
+        locationSource: 'GPS',
+      },
+    };
+    localStorage.setItem('cc_issue_offline_queue_v1', JSON.stringify([null, {}, legacy]));
+    expect(loadQueuedReports(VERIFIED_USER.id).map((entry) => entry.payload.images)).toEqual([[]]);
+    localStorage.setItem(
+      'cc_issue_draft_v1',
+      JSON.stringify({ step: 3, lng: '77.5946', lat: '12.9716', title: SAMPLE_ISSUE.title }),
+    );
+    expect(loadDraft()).toMatchObject({ step: 2, lng: '', lat: '', title: SAMPLE_ISSUE.title });
+    localStorage.setItem('cc_issue_draft_v1', JSON.stringify({ step: 1, title: 42 }));
+    expect(loadDraft()).toBeNull();
   });
 
   it('filters public issues list, views issue timeline detail, and loads /my-reports', async () => {
@@ -380,6 +492,7 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
     expect(loadQueuedReports()).toEqual([]);
 
     const saved = enqueueOfflineReport({
+      images: [],
       title: 'Queued drain report',
       description: 'Blocked drain overflowing near the main market bus stop.',
       category: 'DRAINAGE_SEWAGE',

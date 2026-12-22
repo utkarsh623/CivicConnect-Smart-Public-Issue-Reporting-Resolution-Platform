@@ -8,7 +8,7 @@ import { useAuth } from '../hooks/useAuth';
 export function VerifyEmailPage() {
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
-  const { setUser } = useAuth();
+  const { user: currentUser, setUser } = useAuth();
   const [token, setToken] = useState(searchParams.get('token') ?? '');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -21,7 +21,8 @@ export function VerifyEmailPage() {
     setBusy(true);
     try {
       const user = await verifyEmailRequest(token.trim());
-      setUser(user);
+      // Email verification does not create a login session.
+      if (currentUser?.id === user.id) setUser(user);
       setStatusMessage(t('auth.verifySuccess'));
     } catch (err) {
       setErrorMessage(err instanceof ApiClientError ? err.message : 'Verification failed');

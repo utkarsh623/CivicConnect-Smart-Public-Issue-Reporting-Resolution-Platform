@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Camera,
@@ -8,13 +8,21 @@ import {
   MapPin,
   PhoneCall,
   Trash2,
-  Upload,
 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import {
   createIssueSchema,
+  isWithinIndiaBounds,
   ISSUE_CATEGORIES,
   ISSUE_SEVERITIES,
   MAX_IMAGES_PER_ISSUE,
@@ -22,8 +30,6 @@ import {
   type CreateIssueInput,
   type DuplicateCandidate,
   type IssueCategory,
-  type IssueImageRef,
-  type LocationResolutionResult,
   type PublicIssueDetail,
   type PublicUser,
 } from '@civicconnect/shared';
@@ -35,6 +41,7 @@ import {
   resolveJurisdictionForPin,
   uploadAndVerifyIssuePhoto,
 } from '../api/issuesApi';
+import { OfflineReports } from '../components/OfflineReports';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
 import { INDIA_CITY_PRESETS } from '../lib/mapConfig';
 
@@ -48,7 +55,6 @@ import {
   enqueueOfflineReport,
   loadDraft,
   loadQueuedReports,
-  removeQueuedReport,
   saveDraft,
   type IssueFormDraft,
   type OfflineQueuedReport,
@@ -58,29 +64,33 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
-  const [draft, setDraft] = useState<IssueFormDraft>(() => loadDraft() ?? createInitialDraft());
-  const [hasSavedDraftBanner, setHasSavedDraftBanner] = useState(() => loadDraft() !== null);
-  const [images, setImages] = useState<IssueImageRef[]>([]);
+  const userId = user?.id;
+  const [restored] = useState(() => {
+    const own = loadDraft(userId);
+    const guest = userId && !own ? loadDraft() : null;
+    return { draft: own ?? guest, fromGuest: Boolean(guest) };
+  });
+  const [draft, setDraft] = useState<IssueFormDraft>(() => restored.draft ?? createInitialDraft());
+  const [hasSavedDraftBanner, setHasSavedDraftBanner] = useState(Boolean(restored.draft));
+  const [saveFailed, setSaveFailed] = useState(false);
+  const blank = useRef(restored.draft ? null : draft);
+  const guestPending = useRef(restored.fromGuest);
+  const { images } = draft;
+  const lng = Number(draft.lng);
+  const lat = Number(draft.lat);
+  const hasPin = isWithinIndiaBounds(lng, lat);
   const [dupCandidates, setDupCandidates] = useState<DuplicateCandidate[]>([]);
   const [checkingDuplicates, setCheckingDuplicates] = useState(false);
 
   const runDuplicateCheck = async () => {
-    const parsedLng = Number(draft.lng);
-    const parsedLat = Number(draft.lat);
-    if (
-      draft.title.trim().length < 3 ||
-      !Number.isFinite(parsedLng) ||
-      !Number.isFinite(parsedLat)
-    ) {
-      return;
-    }
+    if (draft.title.trim().length < 3 || !hasPin) return;
     setCheckingDuplicates(true);
     try {
       const results = await checkIssueDuplicates({
         title: draft.title.trim(),
         description: draft.description.trim(),
         category: draft.category,
-        coordinates: [parsedLng, parsedLat],
+        coordinates: [lng, lat],
       });
       setDupCandidates(results);
     } catch {
@@ -96,14 +106,19 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [queuedReports, setQueuedReports] = useState<OfflineQueuedReport[]>(() =>
-    loadQueuedReports(),
+    loadQueuedReports(userId),
   );
-  const [syncingQueue, setSyncingQueue] = useState(false);
 
   const [gpsPending, setGpsPending] = useState(false);
   const [gpsNotice, setGpsNotice] = useState<string | null>(null);
-  const [resolution, setResolution] = useState<LocationResolutionResult | null>(null);
-  const [resolvingLocation, setResolvingLocation] = useState(false);
+  const gpsRequest = useRef(0);
+  const coverage = useQuery({
+    queryKey: ['coverage', lng, lat, draft.category],
+    queryFn: () => resolveJurisdictionForPin(lng, lat, draft.category),
+    enabled: draft.step === 2 && hasPin && isOnline,
+    retry: false,
+  });
+  const resolution = hasPin ? coverage.data : undefined;
 
   const [formError, setFormError] = useState<string | null>(null);
   const [createdIssue, setCreatedIssue] = useState<PublicIssueDetail | null>(null);
@@ -112,8 +127,44 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
   useEffect(() => {
-    saveDraft(draft);
-  }, [draft]);
+    if (draft === blank.current) return;
+    const saved = saveDraft(draft, userId);
+    if (saved && guestPending.current) {
+      clearDraft();
+      guestPending.current = false;
+    }
+    setSaveFailed(!saved);
+  }, [draft, userId]);
+
+  function resetDraft() {
+    clearDraft(userId);
+    if (guestPending.current) clearDraft();
+    guestPending.current = false;
+    gpsRequest.current++;
+    setGpsPending(false);
+    setGpsNotice(null);
+    setPhotoError(null);
+    setFormError(null);
+    setSaveFailed(false);
+    setHasSavedDraftBanner(false);
+    setDupCandidates([]);
+    setCaptchaToken(null);
+    const empty = createInitialDraft();
+    blank.current = empty;
+    setDraft(empty);
+  }
+
+  function goToStep(step: IssueFormDraft['step']) {
+    if (uploadingPhoto || createMutation.isPending) return;
+    const missingPin = step === 3 && !hasPin;
+    setFormError(missingPin ? t('issues.locationRequired') : null);
+    if (step !== 3) setCaptchaToken(null);
+    if (step !== 2) {
+      gpsRequest.current++;
+      setGpsPending(false);
+    }
+    setDraft((prev) => ({ ...prev, step: missingPin ? 2 : step }));
+  }
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -132,9 +183,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     mutationFn: (args: { input: CreateIssueInput; captchaToken?: string | undefined }) =>
       createIssueReport(args.input, args.captchaToken),
     onSuccess: async (issue) => {
-      clearDraft();
-      setHasSavedDraftBanner(false);
-      setCaptchaToken(null);
+      resetDraft();
       setCaptchaResetKey((k) => k + 1);
       setCreatedIssue(issue);
       await Promise.all([
@@ -150,7 +199,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
       if (err instanceof ApiClientError) {
         setFormError(err.message);
       } else {
-        setFormError('Unable to submit report. You can save it to the offline queue and retry.');
+        setFormError(t('issues.submitFailed'));
       }
     },
   });
@@ -164,6 +213,10 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     const files = Array.from(fileList).slice(0, remainingSlots);
     e.target.value = '';
 
+    if (!isOnline) {
+      setPhotoError(t('issues.onlinePhotos'));
+      return;
+    }
     if (!canSubmitOnline) {
       setPhotoError(t('issues.authRequiredNotice'));
       return;
@@ -173,36 +226,24 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     try {
       for (const file of files) {
         if (file.size > MAX_UPLOAD_BYTES * 2) {
-          setPhotoError('Selected file is too large (max 5 MB after compression).');
+          setPhotoError(t('issues.photoTooLarge'));
           continue;
         }
         const compressed = await compressIssueImage(file);
         if (compressed.compressedSize > MAX_UPLOAD_BYTES) {
-          setPhotoError('Photo remains over 5 MB even after compression. Choose a smaller photo.');
+          setPhotoError(t('issues.photoTooLarge'));
           continue;
         }
         const verified = await uploadAndVerifyIssuePhoto(compressed.blob, compressed.contentType);
-        setImages((prev) => [...prev, verified].slice(0, MAX_IMAGES_PER_ISSUE));
+        setDraft((prev) => ({
+          ...prev,
+          images: [...prev.images, verified].slice(0, MAX_IMAGES_PER_ISSUE),
+        }));
       }
     } catch (err) {
-      setPhotoError(
-        err instanceof Error ? err.message : 'Photo upload failed. Check your connection.',
-      );
+      setPhotoError(err instanceof Error ? err.message : t('issues.photoFailed'));
     } finally {
       setUploadingPhoto(false);
-    }
-  };
-
-  const runCoverageLookup = async (lngVal: number, latVal: number, category: IssueCategory) => {
-    if (!Number.isFinite(lngVal) || !Number.isFinite(latVal)) return;
-    setResolvingLocation(true);
-    try {
-      const res = await resolveJurisdictionForPin(lngVal, latVal, category);
-      setResolution(res);
-    } catch {
-      // Optional preview; backend also resolves authoritatively on create
-    } finally {
-      setResolvingLocation(false);
     }
   };
 
@@ -212,9 +253,12 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
       setGpsNotice(t('issues.gpsUnavailable'));
       return;
     }
+    const request = ++gpsRequest.current;
     setGpsPending(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (request !== gpsRequest.current) return;
+        setFormError(null);
         const nextLng = pos.coords.longitude.toFixed(6);
         const nextLat = pos.coords.latitude.toFixed(6);
         const acc = Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null;
@@ -226,9 +270,10 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
           locationAccuracyM: acc,
         }));
         setGpsPending(false);
-        void runCoverageLookup(Number(nextLng), Number(nextLat), draft.category);
+        setDupCandidates([]);
       },
       () => {
+        if (request !== gpsRequest.current) return;
         setGpsPending(false);
         setGpsNotice(t('issues.gpsUnavailable'));
       },
@@ -236,7 +281,12 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     );
   };
 
-  const applyPreset = (lngVal: string, latVal: string) => {
+  const setManualPin = (lngVal: string, latVal: string) => {
+    gpsRequest.current++;
+    setGpsPending(false);
+    setGpsNotice(null);
+    setFormError(null);
+    setDupCandidates([]);
     setDraft((prev) => ({
       ...prev,
       lng: lngVal,
@@ -244,15 +294,12 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
       locationSource: 'MANUAL_PIN',
       locationAccuracyM: null,
     }));
-    void runCoverageLookup(Number(lngVal), Number(latVal), draft.category);
   };
 
   const buildPayload = (): CreateIssueInput | null => {
     setFormError(null);
-    const parsedLng = Number(draft.lng);
-    const parsedLat = Number(draft.lat);
-    if (!Number.isFinite(parsedLng) || !Number.isFinite(parsedLat)) {
-      setFormError('Enter valid numeric [longitude, latitude] coordinates.');
+    if (!hasPin) {
+      goToStep(3);
       return null;
     }
 
@@ -261,7 +308,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
       description: draft.description.trim(),
       category: draft.category,
       severity: draft.severity,
-      coordinates: [parsedLng, parsedLat],
+      coordinates: [lng, lat],
       ...(draft.locationAccuracyM !== null ? { locationAccuracyM: draft.locationAccuracyM } : {}),
       locationSource: draft.locationSource,
       address: {
@@ -282,15 +329,11 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (draft.step !== 3 || uploadingPhoto || createMutation.isPending) return;
     const payload = buildPayload();
     if (!payload) return;
-
     if (!isOnline) {
-      const { images: _ignored, ...offlineBody } = payload;
-      const entry = enqueueOfflineReport(offlineBody);
-      setQueuedReports((prev) => [...prev, entry]);
-      clearDraft();
-      setDraft(createInitialDraft());
+      queueReport(payload);
       return;
     }
 
@@ -310,55 +353,19 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     createMutation.mutate({ input: payload, captchaToken: captchaToken ?? undefined });
   };
 
+  function queueReport(payload: CreateIssueInput) {
+    try {
+      enqueueOfflineReport(payload, userId);
+      setQueuedReports(loadQueuedReports(userId));
+      resetDraft();
+    } catch {
+      setFormError(t('issues.queueFailed'));
+    }
+  }
+
   const handleSaveOffline = () => {
     const payload = buildPayload();
-    if (!payload) return;
-    const { images: _ignored, ...offlineBody } = payload;
-    const entry = enqueueOfflineReport(offlineBody);
-    setQueuedReports((prev) => [...prev, entry]);
-    clearDraft();
-    setDraft(createInitialDraft());
-    setHasSavedDraftBanner(false);
-  };
-
-  const handleSyncQueued = async () => {
-    if (!canSubmitOnline || queuedReports.length === 0) return;
-    if (turnstileSiteKey && !captchaToken) {
-      setFormError(t('captcha.requiredError'));
-      return;
-    }
-    setSyncingQueue(true);
-    setFormError(null);
-    let lastCreated: PublicIssueDetail | null = null;
-    try {
-      for (const item of queuedReports) {
-        const created = await createIssueReport(
-          { ...item.payload, images: [] },
-          captchaToken ?? undefined,
-        );
-        removeQueuedReport(item.localId);
-        lastCreated = created;
-        // Cloudflare Turnstile tokens are single-use; sync one report per challenge
-        if (turnstileSiteKey) {
-          setCaptchaToken(null);
-          setCaptchaResetKey((k) => k + 1);
-          break;
-        }
-      }
-      setQueuedReports(loadQueuedReports());
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['issues'] }),
-        queryClient.invalidateQueries({ queryKey: ['me', 'issues'] }),
-      ]);
-      if (lastCreated) {
-        setCreatedIssue(lastCreated);
-      }
-    } catch (err) {
-      setQueuedReports(loadQueuedReports());
-      setFormError(err instanceof Error ? err.message : 'Offline sync interrupted.');
-    } finally {
-      setSyncingQueue(false);
-    }
+    if (payload) queueReport(payload);
   };
 
   if (createdIssue) {
@@ -402,12 +409,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
           </Link>
           <button
             type="button"
-            onClick={() => {
-              setCreatedIssue(null);
-              setImages([]);
-              setResolution(null);
-              setDraft(createInitialDraft());
-            }}
+            onClick={() => setCreatedIssue(null)}
             className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             {t('issues.reportAnotherBtn')}
@@ -458,16 +460,18 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
           </p>
         )}
 
-        {hasSavedDraftBanner && (
+        {saveFailed && (
+          <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-400">
+            {t('issues.saveFailed')}
+          </p>
+        )}
+        {hasSavedDraftBanner && !saveFailed && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-50 px-4 py-2 text-xs text-teal-900 dark:bg-teal-950/60 dark:text-teal-200">
             <span>{t('issues.draftSaved')}</span>
             <button
               type="button"
-              onClick={() => {
-                clearDraft();
-                setDraft(createInitialDraft());
-                setHasSavedDraftBanner(false);
-              }}
+              disabled={uploadingPhoto || createMutation.isPending}
+              onClick={resetDraft}
               className="font-semibold underline"
             >
               {t('issues.clearDraft')}
@@ -476,43 +480,12 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
         )}
       </section>
 
-      {queuedReports.length > 0 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold">
-              {t('issues.queuedTitle')} ({queuedReports.length})
-            </h2>
-            <button
-              type="button"
-              disabled={!isOnline || !canSubmitOnline || syncingQueue}
-              onClick={() => void handleSyncQueued()}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t('issues.syncQueued')}</span>
-            </button>
-          </div>
-          <ul className="mt-3 space-y-2 text-xs">
-            {queuedReports.map((item) => (
-              <li
-                key={item.localId}
-                className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800"
-              >
-                <span>
-                  <strong>{item.payload.title}</strong> ({t(`categories.${item.payload.category}`)})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQueuedReports(removeQueuedReport(item.localId))}
-                  className="text-rose-700 hover:underline dark:text-rose-400"
-                >
-                  {t('issues.discardQueued')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <OfflineReports
+        userId={userId}
+        canSync={isOnline && canSubmitOnline}
+        reports={queuedReports}
+        onChange={setQueuedReports}
+      />
 
       {/* 3-step indicator */}
       <nav aria-label="Report workflow steps" className="grid grid-cols-3 gap-2 text-xs">
@@ -527,12 +500,8 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
             <button
               key={stepNum}
               type="button"
-              onClick={() => {
-                setDraft((prev) => ({ ...prev, step: stepNum }));
-                if (stepNum === 2) {
-                  void runCoverageLookup(Number(draft.lng), Number(draft.lat), draft.category);
-                }
-              }}
+              disabled={uploadingPhoto || createMutation.isPending}
+              onClick={() => goToStep(stepNum)}
               aria-current={active ? 'step' : undefined}
               className={`min-h-11 rounded-xl border px-3 py-2 font-semibold transition-colors ${
                 active
@@ -633,13 +602,16 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
                     >
                       <img
                         src={img.thumbUrl}
-                        alt="Uploaded civic evidence thumbnail"
+                        alt={t('issues.thumbAlt')}
                         className="h-24 w-full rounded-lg object-cover"
                       />
                       <button
                         type="button"
                         onClick={() =>
-                          setImages((prev) => prev.filter((p) => p.objectKey !== img.objectKey))
+                          setDraft((prev) => ({
+                            ...prev,
+                            images: prev.images.filter((p) => p.objectKey !== img.objectKey),
+                          }))
                         }
                         className="inline-flex items-center gap-1 text-xs text-rose-700 hover:underline dark:text-rose-400"
                       >
@@ -655,10 +627,8 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
             <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => {
-                  setDraft((prev) => ({ ...prev, step: 2 }));
-                  void runCoverageLookup(Number(draft.lng), Number(draft.lat), draft.category);
-                }}
+                disabled={uploadingPhoto}
+                onClick={() => goToStep(2)}
                 className="min-h-11 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
               >
                 {t('issues.nextStep')}
@@ -681,21 +651,21 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               </button>
               <button
                 type="button"
-                onClick={() => applyPreset('77.5946', '12.9716')}
+                onClick={() => setManualPin('77.5946', '12.9716')}
                 className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 {t('geo.presetBlr')}
               </button>
               <button
                 type="button"
-                onClick={() => applyPreset('72.8777', '19.0760')}
+                onClick={() => setManualPin('72.8777', '19.0760')}
                 className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 {t('geo.presetMum')}
               </button>
               <button
                 type="button"
-                onClick={() => applyPreset('85.1376', '25.5941')}
+                onClick={() => setManualPin('85.1376', '25.5941')}
                 className="min-h-11 rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 {t('geo.presetPat')}
@@ -714,7 +684,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
                 onChange={(e) => {
                   const preset = INDIA_CITY_PRESETS.find((c) => c.name === e.target.value);
                   if (preset) {
-                    applyPreset(String(preset.lng), String(preset.lat));
+                    setManualPin(String(preset.lng), String(preset.lat));
                   }
                 }}
                 className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
@@ -736,18 +706,8 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               }
             >
               <LocationPinMap
-                lng={Number.isFinite(Number(draft.lng)) ? Number(draft.lng) : 77.5946}
-                lat={Number.isFinite(Number(draft.lat)) ? Number(draft.lat) : 12.9716}
-                onChange={(nextLng, nextLat) => {
-                  setDraft((prev) => ({
-                    ...prev,
-                    lng: String(nextLng),
-                    lat: String(nextLat),
-                    locationSource: 'MANUAL_PIN',
-                    locationAccuracyM: null,
-                  }));
-                  void runCoverageLookup(nextLng, nextLat, draft.category);
-                }}
+                pin={hasPin ? [lng, lat] : null}
+                onChange={(nextLng, nextLat) => setManualPin(String(nextLng), String(nextLat))}
               />
             </Suspense>
 
@@ -760,13 +720,8 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
                   id="issue-lng"
                   type="text"
                   value={draft.lng}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      lng: e.target.value,
-                      locationSource: 'MANUAL_PIN',
-                    }))
-                  }
+                  inputMode="decimal"
+                  onChange={(e) => setManualPin(e.target.value, draft.lat)}
                   className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
                 />
               </div>
@@ -778,13 +733,8 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
                   id="issue-lat"
                   type="text"
                   value={draft.lat}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      lat: e.target.value,
-                      locationSource: 'MANUAL_PIN',
-                    }))
-                  }
+                  inputMode="decimal"
+                  onChange={(e) => setManualPin(draft.lng, e.target.value)}
                   className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
                 />
               </div>
@@ -793,17 +743,15 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <button
                 type="button"
-                disabled={resolvingLocation}
-                onClick={() =>
-                  void runCoverageLookup(Number(draft.lng), Number(draft.lat), draft.category)
-                }
+                disabled={!hasPin || !isOnline || coverage.isFetching}
+                onClick={() => void coverage.refetch()}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 <MapPin
                   className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400"
                   aria-hidden="true"
                 />
-                <span>{resolvingLocation ? t('geo.checking') : t('issues.checkCoverage')}</span>
+                <span>{coverage.isFetching ? t('geo.checking') : t('issues.checkCoverage')}</span>
               </button>
               {draft.locationAccuracyM !== null && (
                 <span className="rounded-full bg-slate-100 px-3 py-1 font-medium dark:bg-slate-800">
@@ -812,6 +760,16 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               )}
             </div>
 
+            {(formError || (!hasPin && (draft.lng || draft.lat))) && (
+              <p role="alert" className="text-sm font-medium text-rose-700 dark:text-rose-400">
+                {t('issues.locationRequired')}
+              </p>
+            )}
+            {hasPin && coverage.isError && (
+              <p role="status" className="text-sm text-amber-800 dark:text-amber-300">
+                {t('issues.coverageFailed')}
+              </p>
+            )}
             {resolution && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs dark:border-slate-800 dark:bg-slate-950">
                 <p className="font-semibold">
@@ -838,14 +796,15 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
             <div className="flex justify-between">
               <button
                 type="button"
-                onClick={() => setDraft((prev) => ({ ...prev, step: 1 }))}
+                onClick={() => goToStep(1)}
                 className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 {t('issues.prevStep')}
               </button>
               <button
                 type="button"
-                onClick={() => setDraft((prev) => ({ ...prev, step: 3 }))}
+                disabled={gpsPending}
+                onClick={() => goToStep(3)}
                 className="min-h-11 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
               >
                 {t('issues.nextStep')}
@@ -999,7 +958,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => setDraft((prev) => ({ ...prev, step: 2 }))}
+                onClick={() => goToStep(2)}
                 className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
                 {t('issues.prevStep')}
@@ -1008,6 +967,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  disabled={createMutation.isPending}
                   onClick={handleSaveOffline}
                   className="min-h-11 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
                 >

@@ -6,7 +6,12 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { io as createClientSocket, type Socket as ClientSocket } from 'socket.io-client';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { REALTIME_PATH, type NotificationsListResponse, type PublicNotification, type Role } from '@civicconnect/shared';
+import {
+  REALTIME_PATH,
+  type NotificationsListResponse,
+  type PublicNotification,
+  type Role,
+} from '@civicconnect/shared';
 import { createApp } from '../../app.js';
 import { createMemoryEmailQueue, renderNotificationEmail } from '../../jobs/emailQueue.js';
 import { runAutoCloseResolvedIssues, runSlaCheckOnce } from '../../jobs/sla.job.js';

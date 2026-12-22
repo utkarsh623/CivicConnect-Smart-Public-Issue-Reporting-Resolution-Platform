@@ -32,7 +32,7 @@ export function IssueCommentsPanel({
   );
 
   const commentsQuery = useQuery({
-    queryKey: ['issues', 'comments', publicId],
+    queryKey: ['issues', 'comments', publicId, user?.id],
     queryFn: () => fetchIssueComments(publicId),
   });
 

@@ -65,6 +65,9 @@ describe('CivicConnect Web Phase 1 shell', () => {
             ),
           );
         }
+        if (url.includes('/issues?')) {
+          return Promise.resolve(Response.json({ items: [], total: 0, page: 1, limit: 3 }));
+        }
         if (url.includes('/issues/map')) {
           return Promise.resolve(
             new Response(
@@ -113,10 +116,22 @@ describe('CivicConnect Web Phase 1 shell', () => {
     expect(screen.getByRole('note')).toHaveTextContent(/not an official government service/i);
     expect(screen.getByRole('region', { name: /emergency notice/i })).toHaveTextContent(/112/);
 
+    expect(await screen.findByText(/no public reports yet/i)).toBeInTheDocument();
+    expect(screen.queryByText('MongoDB')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: /service status/i }));
     await waitFor(() => {
       expect(screen.getByText('development')).toBeInTheDocument();
     });
     expect(screen.getAllByText('Connected')).toHaveLength(2);
+  });
+
+  it('opens a filtered feed from home without interpreting keywords as URL parameters', async () => {
+    renderAt('/');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '  Water & roads  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByLabelText(/search title/i, {}, { timeout: 5000 })).toHaveValue(
+      'Water & roads',
+    );
   });
 
   it('switches language between English and Hindi and toggles dark theme', async () => {
@@ -212,7 +227,7 @@ describe('CivicConnect Web Phase 1 shell', () => {
       }),
     );
 
-    renderAt('/');
+    renderAt('/status');
 
     await waitFor(() => {
       expect(screen.getByText(/could not reach api through the proxy/i)).toBeInTheDocument();

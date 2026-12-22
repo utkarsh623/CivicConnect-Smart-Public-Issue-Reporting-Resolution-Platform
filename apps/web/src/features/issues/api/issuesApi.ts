@@ -122,6 +122,8 @@ export async function fetchPublicIssues(
   if (query.category) search.set('category', query.category);
   if (query.status) search.set('status', query.status);
   if (query.severity) search.set('severity', query.severity);
+  if (query.state) search.set('state', query.state);
+  if (query.district) search.set('district', query.district);
   if (query.city) search.set('city', query.city);
   if (query.bbox) search.set('bbox', query.bbox);
   if (query.sort) search.set('sort', query.sort);

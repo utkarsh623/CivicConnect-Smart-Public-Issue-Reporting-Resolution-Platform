@@ -23,13 +23,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   const setUser = (user: PublicUser | null) => {
+    // A pending /me request or cached account data must not outlive a sign-in change.
+    void queryClient.cancelQueries({queryKey: AUTH_ME_KEY, exact:true});
+    if (meQuery.data?.id !== user?.id) {
+      queryClient.removeQueries({
+        predicate: ({queryKey}) => !(queryKey[0] === 'auth' && queryKey[1] === 'me'),
+      });
+    }
     queryClient.setQueryData(AUTH_ME_KEY, user);
   };
 
   const logout = async () => {
     await logoutRequest();
-    queryClient.setQueryData(AUTH_ME_KEY, null);
-    await queryClient.invalidateQueries({ queryKey: ['auth'] });
+    setUser(null);
   };
 
   return (

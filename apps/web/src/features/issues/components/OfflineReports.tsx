@@ -6,7 +6,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { PublicIssueDetail } from '@civicconnect/shared';
 import { getTurnstileSiteKey, TurnstileWidget } from '../../../components/ui/TurnstileWidget';
 import { createIssueReport } from '../api/issuesApi';
-import { loadQueuedReports, removeQueuedReport, type OfflineQueuedReport } from '../lib/offlineDraftQueue';
+import {
+  loadQueuedReports,
+  removeQueuedReport,
+  type OfflineQueuedReport,
+} from '../lib/offlineDraftQueue';
 
 interface OfflineReportsProps {
   userId: string | undefined;
@@ -44,7 +48,7 @@ export function OfflineReports({ userId, canSync, reports, onChange }: OfflineRe
       const pending = loadQueuedReports(userId);
       // Only send reports the user saw when clicking Sync. Each challenge works once.
       for (const item of reports) {
-        if (!pending.some(entry => entry.localId === item.localId)) continue;
+        if (!pending.some((entry) => entry.localId === item.localId)) continue;
         const issue = await createIssueReport(item.payload, token ?? undefined);
         created.push(issue);
         if (!remove(item.localId) || siteKey) break;
@@ -54,12 +58,12 @@ export function OfflineReports({ userId, canSync, reports, onChange }: OfflineRe
     } finally {
       if (siteKey) {
         setToken(null);
-        setResetKey(k => k + 1);
+        setResetKey((k) => k + 1);
       }
       if (created.length) {
-        setReceipts(prev => [...prev, ...created]);
-        void queryClient.invalidateQueries({queryKey: ['issues']});
-        void queryClient.invalidateQueries({queryKey: ['me', 'issues']});
+        setReceipts((prev) => [...prev, ...created]);
+        void queryClient.invalidateQueries({ queryKey: ['issues'] });
+        void queryClient.invalidateQueries({ queryKey: ['me', 'issues'] });
       }
       onChange(loadQueuedReports(userId));
       setSyncing(false);
@@ -72,35 +76,57 @@ export function OfflineReports({ userId, canSync, reports, onChange }: OfflineRe
       {receipts.length > 0 && (
         <div role="status" className="text-sm text-teal-800 dark:text-teal-300">
           <p className="font-semibold">{t('issues.createdHeading')}</p>
-          {receipts.map(issue => (
-            <Link key={issue.publicId} to={`/issues/${issue.publicId}`} className="block underline">{issue.publicId}</Link>
+          {receipts.map((issue) => (
+            <Link key={issue.publicId} to={`/issues/${issue.publicId}`} className="block underline">
+              {issue.publicId}
+            </Link>
           ))}
         </div>
       )}
-      {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{error}</p>}
-      {reports.length > 0 && <>
-        <h2 className="text-sm font-semibold">{t('issues.queuedTitle')} ({reports.length})</h2>
-        <ul className="space-y-2 text-xs">
-          {reports.map(item => (
-            <li key={item.localId} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800">
-              <span className="wrap-anywhere"><strong>{item.payload.title}</strong> ({t(`categories.${item.payload.category}`)})</span>
-              <button type="button" disabled={syncing} onClick={() => remove(item.localId)} className="text-rose-700 hover:underline dark:text-rose-400">
-                {t('issues.discardQueued')}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {canSync && <TurnstileWidget siteKey={siteKey} resetKey={resetKey} onTokenChange={setToken} />}
-        <button
-          type="button"
-          disabled={!canSync || syncing || Boolean(siteKey && !token)}
-          onClick={() => void sync()}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-        >
-          <Upload className="h-4 w-4" aria-hidden="true" />
-          {t(siteKey ? 'issues.syncNext' : 'issues.syncQueued')}
-        </button>
-      </>}
+      {error && (
+        <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">
+          {error}
+        </p>
+      )}
+      {reports.length > 0 && (
+        <>
+          <h2 className="text-sm font-semibold">
+            {t('issues.queuedTitle')} ({reports.length})
+          </h2>
+          <ul className="space-y-2 text-xs">
+            {reports.map((item) => (
+              <li
+                key={item.localId}
+                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800"
+              >
+                <span className="wrap-anywhere">
+                  <strong>{item.payload.title}</strong> ({t(`categories.${item.payload.category}`)})
+                </span>
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={() => remove(item.localId)}
+                  className="text-rose-700 hover:underline dark:text-rose-400"
+                >
+                  {t('issues.discardQueued')}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {canSync && (
+            <TurnstileWidget siteKey={siteKey} resetKey={resetKey} onTokenChange={setToken} />
+          )}
+          <button
+            type="button"
+            disabled={!canSync || syncing || Boolean(siteKey && !token)}
+            onClick={() => void sync()}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            {t(siteKey ? 'issues.syncNext' : 'issues.syncQueued')}
+          </button>
+        </>
+      )}
     </section>
   );
 }

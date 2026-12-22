@@ -61,18 +61,29 @@ export function loadDraft(userId?: string): IssueFormDraft | null {
     const raw = window.localStorage.getItem(storageKey(DRAFT_KEY, userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<IssueFormDraft>;
-    if (!parsed || typeof parsed !== 'object' || !parsed.step || ![1, 2, 3].includes(parsed.step)) return null;
+    if (!parsed || typeof parsed !== 'object' || !parsed.step || ![1, 2, 3].includes(parsed.step))
+      return null;
     const draft = { ...createInitialDraft(), ...parsed };
     const schema = createIssueSchema.shape;
     const images = schema.images.safeParse(parsed.images);
-    if (!images.success || !schema.category.safeParse(draft.category).success ||
-        !schema.severity.safeParse(draft.severity).success ||
-        !schema.locationSource.safeParse(draft.locationSource).success ||
-        typeof draft.anonymousDisplay !== 'boolean' ||
-        ![draft.lng, draft.lat, draft.title, draft.description, draft.locality, draft.pincode].every(v => typeof v === 'string')
-    ) return null;
+    if (
+      !images.success ||
+      !schema.category.safeParse(draft.category).success ||
+      !schema.severity.safeParse(draft.severity).success ||
+      !schema.locationSource.safeParse(draft.locationSource).success ||
+      typeof draft.anonymousDisplay !== 'boolean' ||
+      ![draft.lng, draft.lat, draft.title, draft.description, draft.locality, draft.pincode].every(
+        (v) => typeof v === 'string',
+      )
+    )
+      return null;
     // Old forms prefilled this city even when the resident had never picked a pin.
-    if (!parsed.images && draft.locationSource === 'MANUAL_PIN' && draft.lng === '77.5946' && draft.lat === '12.9716') {
+    if (
+      !parsed.images &&
+      draft.locationSource === 'MANUAL_PIN' &&
+      draft.lng === '77.5946' &&
+      draft.lat === '12.9716'
+    ) {
       draft.lng = '';
       draft.lat = '';
       if (draft.step === 3) draft.step = 2;
@@ -118,7 +129,8 @@ function readQueue(userId?: string): OfflineQueuedReport[] {
     if (!item || typeof item.localId !== 'string' || typeof item.savedAt !== 'string') continue;
     // The schema supplies an empty images array for legacy text-only records.
     const payload = createIssueSchema.safeParse(item.payload);
-    if (payload.success) reports.push({localId: item.localId, savedAt: item.savedAt, payload: payload.data});
+    if (payload.success)
+      reports.push({ localId: item.localId, savedAt: item.savedAt, payload: payload.data });
   }
   return reports;
 }
@@ -142,7 +154,10 @@ export function enqueueOfflineReport(
     savedAt: new Date().toISOString(),
   };
   // Propagate write failures so the form can keep the original report intact.
-  window.localStorage.setItem(storageKey(QUEUE_KEY, userId), JSON.stringify([...readQueue(userId), entry]));
+  window.localStorage.setItem(
+    storageKey(QUEUE_KEY, userId),
+    JSON.stringify([...readQueue(userId), entry]),
+  );
   return entry;
 }
 
