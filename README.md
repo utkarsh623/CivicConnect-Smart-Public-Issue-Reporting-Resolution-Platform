@@ -9,6 +9,10 @@ CivicConnect lets residents in India report local problems, find nearby reports 
 
 ## Follow a report
 
+Search by tracking ID on the home page to open a report, or enter keywords to filter public reports. The footer links to service diagnostics at `/status`.
+
+Choose the actual location before submitting. New photo uploads need a connection. Saving a report offline keeps references to uploaded photos on this device. Sign in with the same account to resume an account draft. Guest drafts use shared browser storage. When Turnstile is enabled, complete a fresh challenge for each queued report.
+
 A resident spots a broken streetlight, adds a photo and drops a pin on the map. The platform checks nearby reports for possible duplicates before looking up the team responsible for that location.
 
 ```mermaid
@@ -84,8 +88,8 @@ Measured directly on the repository (`npm run test:coverage`, `loadSmoke.ts`, `b
 
 | Check                                                         | Result                                                                                                    |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Automated tests (Vitest + Supertest + Testing Library)        | `32` test files, `104` tests passing                                                                      |
-| Global v8 code coverage (70% threshold)                       | Statements `80.46%`, Branches `70.21%`, Functions `79.94%`, Lines `82.90%`                                |
+| Automated tests (Vitest + Supertest + Testing Library)        | `33` test files, `115` tests passing                                                                      |
+| Global v8 code coverage (70% threshold)                       | Statements `81.57%`, Branches `71.59%`, Functions `81.19%`, Lines `83.94%`                                |
 | Production dependency audit (`npm audit --omit=dev`)          | `0` vulnerabilities across `268` packages (`4` moderate dev-only in `vite-plugin-pwa`)                    |
 | 10,000-issue map benchmark (`map.test.ts`, in-memory MongoDB) | `GET /issues/map zoom=5`: `61ms`; `zoom=13` (capped 100): `33ms`; `GET /issues/nearby`: `9ms`             |
 | Concurrent load smoke (`loadSmoke.ts`, 500 seeded issues)     | `20` concurrency, `600` reqs, `0` errors, **`300.9 RPS`**, `p50: 65.1ms`, **`p95: 97.8ms`**, `p99: 144ms` |

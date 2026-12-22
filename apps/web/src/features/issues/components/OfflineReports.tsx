@@ -1,5 +1,5 @@
 import { Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -27,11 +27,14 @@ export function OfflineReports({ userId, canSync, reports, onChange }: OfflineRe
   const [resetKey, setResetKey] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submitted = useRef(new Set<string>());
   const [receipts, setReceipts] = useState<PublicIssueDetail[]>([]);
 
   function remove(localId: string) {
     try {
       onChange(removeQueuedReport(localId, userId));
+      submitted.current.delete(localId);
+      setError(null);
       return true;
     } catch {
       setError(t('issues.removeFailed'));
@@ -49,7 +52,13 @@ export function OfflineReports({ userId, canSync, reports, onChange }: OfflineRe
       // Only send reports the user saw when clicking Sync. Each challenge works once.
       for (const item of reports) {
         if (!pending.some((entry) => entry.localId === item.localId)) continue;
+        // If storage failed after a successful POST, retry only the local removal.
+        if (submitted.current.has(item.localId)) {
+          if (!remove(item.localId)) break;
+          continue;
+        }
         const issue = await createIssueReport(item.payload, token ?? undefined);
+        submitted.current.add(item.localId);
         created.push(issue);
         if (!remove(item.localId) || siteKey) break;
       }

@@ -28,7 +28,7 @@ import {
   MAX_IMAGES_PER_ISSUE,
   MAX_UPLOAD_BYTES,
   type CreateIssueInput,
-  type DuplicateCandidate,
+  type CheckDuplicatesInput,
   type IssueCategory,
   type PublicIssueDetail,
   type PublicUser,
@@ -79,26 +79,23 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
   const lng = Number(draft.lng);
   const lat = Number(draft.lat);
   const hasPin = isWithinIndiaBounds(lng, lat);
-  const [dupCandidates, setDupCandidates] = useState<DuplicateCandidate[]>([]);
-  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
-
-  const runDuplicateCheck = async () => {
-    if (draft.title.trim().length < 3 || !hasPin) return;
-    setCheckingDuplicates(true);
-    try {
-      const results = await checkIssueDuplicates({
-        title: draft.title.trim(),
-        description: draft.description.trim(),
-        category: draft.category,
-        coordinates: [lng, lat],
-      });
-      setDupCandidates(results);
-    } catch {
-      // Non-blocking hint only; backend also checks on create
-    } finally {
-      setCheckingDuplicates(false);
-    }
+  const duplicateInput: CheckDuplicatesInput = {
+    title: draft.title.trim(),
+    description: draft.description.trim(),
+    category: draft.category,
+    coordinates: [lng, lat],
   };
+  const duplicateCheck = useMutation({ mutationFn: checkIssueDuplicates });
+  const checkedInput = duplicateCheck.variables;
+  const matchesDraft =
+    checkedInput &&
+    checkedInput.title === duplicateInput.title &&
+    checkedInput.description === duplicateInput.description &&
+    checkedInput.category === draft.category &&
+    checkedInput.coordinates[0] === lng &&
+    checkedInput.coordinates[1] === lat;
+  const dupCandidates = matchesDraft ? (duplicateCheck.data ?? []) : [];
+  const checkingDuplicates = duplicateCheck.isPending && matchesDraft;
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -147,7 +144,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     setFormError(null);
     setSaveFailed(false);
     setHasSavedDraftBanner(false);
-    setDupCandidates([]);
+    duplicateCheck.reset();
     setCaptchaToken(null);
     const empty = createInitialDraft();
     blank.current = empty;
@@ -270,7 +267,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
           locationAccuracyM: acc,
         }));
         setGpsPending(false);
-        setDupCandidates([]);
+        duplicateCheck.reset();
       },
       () => {
         if (request !== gpsRequest.current) return;
@@ -286,7 +283,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     setGpsPending(false);
     setGpsNotice(null);
     setFormError(null);
-    setDupCandidates([]);
+    duplicateCheck.reset();
     setDraft((prev) => ({
       ...prev,
       lng: lngVal,
@@ -894,14 +891,26 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={checkingDuplicates || draft.title.trim().length < 3}
-                onClick={() => void runDuplicateCheck()}
+                disabled={
+                  !isOnline || !hasPin || checkingDuplicates || draft.title.trim().length < 3
+                }
+                onClick={() => duplicateCheck.mutate(duplicateInput)}
                 className="min-h-10 rounded-xl border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-950 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
               >
                 {checkingDuplicates ? t('smart.checkingDuplicates') : t('smart.checkDuplicatesBtn')}
               </button>
             </div>
 
+            {matchesDraft && duplicateCheck.isSuccess && dupCandidates.length === 0 && (
+              <p role="status" className="text-sm text-teal-800 dark:text-teal-300">
+                {t('issues.noDuplicates')}
+              </p>
+            )}
+            {matchesDraft && duplicateCheck.isError && (
+              <p role="alert" className="text-sm text-amber-800 dark:text-amber-300">
+                {t('issues.duplicateFailed')}
+              </p>
+            )}
             {dupCandidates.length > 0 && (
               <div
                 role="region"

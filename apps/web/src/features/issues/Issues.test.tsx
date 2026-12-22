@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicIssueDetail, PublicIssueSummary } from '@civicconnect/shared';
@@ -414,6 +414,178 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
     expect(loadDraft()).toMatchObject({ step: 2, lng: '', lat: '', title: SAMPLE_ISSUE.title });
     localStorage.setItem('cc_issue_draft_v1', JSON.stringify({ step: 1, title: 42 }));
     expect(loadDraft()).toBeNull();
+  });
+
+  it('requires a fresh challenge after a failed sync and submits just one queued report per token', async () => {
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'test-site');
+    let complete: (token: string) => void = () => undefined;
+    const reset = vi.fn();
+    window.turnstile = {
+      render: (_, options) => {
+        complete = options.callback;
+        return 'queue-challenge';
+      },
+      remove: vi.fn(),
+      reset,
+    };
+    for (const title of ['First report', 'Second report']) {
+      enqueueOfflineReport(
+        {
+          title,
+          description: SAMPLE_ISSUE.description,
+          category: 'STREETLIGHTS',
+          severity: 'HIGH',
+          coordinates: [77.59, 12.97],
+          locationSource: 'GPS',
+          address: {},
+          images: [],
+          anonymousDisplay: true,
+        },
+        VERIFIED_USER.id,
+      );
+    }
+    const tokens: (string | null)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.endsWith('/issues') && init?.method === 'POST') {
+          tokens.push(new Headers(init.headers).get('X-Captcha-Token'));
+          return Promise.resolve(
+            tokens.length === 1
+              ? Response.json({ ok: false }, { status: 503 })
+              : Response.json({ issue: SAMPLE_DETAIL }),
+          );
+        }
+        return Promise.resolve(Response.json({ user: VERIFIED_USER }));
+      }),
+    );
+    renderAt('/report');
+    const sync = await screen.findByRole('button', { name: /submit next report/i });
+    expect(sync).toBeDisabled();
+    act(() => complete('challenge-one'));
+    fireEvent.click(sync);
+    expect(await screen.findByText(/sync stopped/i)).toBeInTheDocument();
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
+    expect(sync).toBeDisabled();
+    expect(loadQueuedReports(VERIFIED_USER.id)).toHaveLength(2);
+    act(() => complete('challenge-two'));
+    fireEvent.click(sync);
+    expect(await screen.findByText(SAMPLE_DETAIL.publicId)).toBeInTheDocument();
+    expect(tokens).toEqual(['challenge-one', 'challenge-two']);
+    expect(loadQueuedReports(VERIFIED_USER.id).map((r) => r.payload.title)).toEqual([
+      'Second report',
+    ]);
+    expect(sync).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(loadQueuedReports(VERIFIED_USER.id)).toEqual([]);
+  });
+
+  it('does not post twice when local queue removal fails after success', async () => {
+    enqueueOfflineReport(
+      {
+        title: SAMPLE_ISSUE.title,
+        description: SAMPLE_ISSUE.description,
+        category: 'STREETLIGHTS',
+        severity: 'HIGH',
+        coordinates: [77.59, 12.97],
+        locationSource: 'GPS',
+        address: {},
+        images: [],
+        anonymousDisplay: true,
+      },
+      VERIFIED_USER.id,
+    );
+    const post = vi.fn(() => Promise.resolve(Response.json({ issue: SAMPLE_DETAIL })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.endsWith('/issues') ? post() : Promise.resolve(Response.json({ user: VERIFIED_USER })),
+      ),
+    );
+    renderAt('/report');
+    const sync = await screen.findByRole('button', { name: /submit queued reports/i });
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => {
+      throw new Error('blocked');
+    });
+    fireEvent.click(sync);
+    expect(await screen.findByText(/could not remove the saved copy/i)).toBeInTheDocument();
+    fireEvent.click(sync);
+    await waitFor(() => expect(loadQueuedReports(VERIFIED_USER.id)).toHaveLength(0));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears stale duplicate matches when a report is edited', async () => {
+    saveDraft({
+      ...createInitialDraft(),
+      step: 3,
+      lng: '77.59',
+      lat: '12.97',
+      title: SAMPLE_ISSUE.title,
+      description: SAMPLE_ISSUE.description,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.endsWith('/issues/check-duplicates'))
+          return Promise.resolve(
+            Response.json({
+              candidates: [
+                {
+                  issueId: '42',
+                  title: SAMPLE_ISSUE.title,
+                  publicId: SAMPLE_ISSUE.publicId,
+                  distanceM: 23,
+                  score: 0.91,
+                },
+              ],
+            }),
+          );
+        return Promise.resolve(Response.json({ user: VERIFIED_USER }));
+      }),
+    );
+    renderAt('/report');
+    fireEvent.click(
+      await screen.findByRole('button', { name: /check for similar nearby reports/i }),
+    );
+    expect(await screen.findByText(/is this the same issue/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/short issue summary/i), {
+      target: { value: 'Fallen tree' },
+    });
+    expect(screen.queryByText(/is this the same issue/i)).toBeNull();
+    expect(loadDraft()).toBeNull();
+    expect(loadDraft(VERIFIED_USER.id)?.title).toBe('Fallen tree');
+  });
+
+  it('opens a tracking ID from home and lets residents retry a temporary failure', async () => {
+    let unavailable = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.endsWith('/' + SAMPLE_ISSUE.publicId))
+          return Promise.resolve(
+            unavailable
+              ? new Response('Offline', { status: 503 })
+              : Response.json({ issue: SAMPLE_DETAIL }),
+          );
+        if (url.includes('/issues?'))
+          return Promise.resolve(
+            Response.json({ items: [SAMPLE_ISSUE], total: 1, page: 1, limit: 3 }),
+          );
+        return Promise.resolve(Response.json({ user: VERIFIED_USER, items: [] }));
+      }),
+    );
+    renderAt('/');
+    expect(await screen.findByRole('link', { name: SAMPLE_ISSUE.title })).toHaveAttribute(
+      'href',
+      '/issues/' + SAMPLE_ISSUE.publicId,
+    );
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' cc-2026-000042 ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.queryByRole('heading', { name: /page not found/i })).toBeNull();
+    unavailable = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText(/audit history timeline/i)).toBeInTheDocument();
   });
 
   it('filters public issues list, views issue timeline detail, and loads /my-reports', async () => {

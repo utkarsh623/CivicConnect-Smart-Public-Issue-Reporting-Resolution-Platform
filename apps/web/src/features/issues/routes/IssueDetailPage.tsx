@@ -10,6 +10,7 @@ import {
   submitAbuseReport,
   upvoteIssue,
 } from '../api/issuesApi';
+import { ApiClientError } from '../../../lib/apiClient';
 import { IssueCommentsPanel } from '../components/IssueCommentsPanel';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
 import { IssueWorkflowPanel } from '../components/IssueWorkflowPanel';
@@ -60,6 +61,23 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
     return <p className="text-sm text-slate-600 dark:text-slate-400">{t('issues.loadingList')}</p>;
   }
 
+  if (
+    detailQuery.isError &&
+    !(detailQuery.error instanceof ApiClientError && detailQuery.error.status === 404)
+  ) {
+    return (
+      <div role="alert" className="rounded-xl border border-rose-300 p-4 text-sm">
+        {t('issues.loadFailed')}{' '}
+        <button
+          type="button"
+          className="font-semibold underline"
+          onClick={() => void detailQuery.refetch()}
+        >
+          {t('system.retry')}
+        </button>
+      </div>
+    );
+  }
   if (detailQuery.isError || !detailQuery.data) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">

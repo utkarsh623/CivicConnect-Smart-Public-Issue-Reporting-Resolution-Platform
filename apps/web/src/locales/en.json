@@ -188,6 +188,8 @@
     "syncNext": "Submit next report",
     "onlinePhotos": "Connect to the internet to upload new photos. Already uploaded photos will stay with this report.",
     "submitFailed": "Could not send your report. Save it to the offline queue and try again later.",
+    "noDuplicates": "No similar nearby reports found.",
+    "duplicateFailed": "Could not check for similar reports. You can still submit.",
     "loadFailed": "Could not load reports.",
     "statusLabel": "Report status",
     "photoTooLarge": "Choose a smaller photo. The size limit after compression is 5 MB.",

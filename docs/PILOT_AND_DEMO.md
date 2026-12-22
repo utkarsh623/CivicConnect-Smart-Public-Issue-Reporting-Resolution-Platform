@@ -23,9 +23,9 @@
 
 ## 3. 5-Minute Live Demo Script
 
-1. **Honesty & Accessibility (`/`):** Point out the **112 emergency banner**, independent platform notice, bilingual **EN / हिन्दी** toggle, and dark/light theme.
+1. **Honesty & Accessibility (`/`):** Point out the **112 emergency banner**, independent platform notice, bilingual **EN / हिन्दी** toggle, and dark/light theme. Open a recent report and search for its tracking ID from the home page.
 2. **Explore Map (`/explore`):** Show MapLibre clusters, switch to Heatmap & List view, run **Near me** search, and share filtered URL.
-3. **Report Flow (`/report`):** Walk through 3 steps (photo compression + EXIF strip, GPS/manual pin routing check, duplicate check prompt with English & Hindi tokens).
+3. **Report Flow (`/report`):** Walk through 3 steps (photo compression + EXIF strip, GPS/manual pin routing check, duplicate check prompt with English & Hindi tokens). Save a draft with an uploaded photo to the offline queue, reload the page, reconnect, and verify that the submitted report still includes the photo.
 4. **Issue Detail & Accountability (`/issues/:publicId`):** Toggle **"I'm affected too"** upvote (priority breakdown updates), submit a public comment, show citizen **Confirm / Reopen** controls, and demonstrate `Report abuse`.
 5. **Authority & Admin Views (`/staff`, `/admin`, `/moderation`):** Show priority/SLA work queue, bulk assign, scoped Recharts dashboard + safe CSV export, `SUPER_ADMIN` scoring config editor, and moderator hide/restore/suspend queue.
 

@@ -54,7 +54,7 @@ export function HomePage() {
             const query = new FormData(event.currentTarget).get('q');
             if (typeof query !== 'string' || !query.trim()) return;
             const value = query.trim();
-            navigate(
+            void navigate(
               /^CC-\d{4}-\d{6,}$/i.test(value)
                 ? `/issues/${value.toUpperCase()}`
                 : `/issues?${new URLSearchParams({ q: value }).toString()}`,

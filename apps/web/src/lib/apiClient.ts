@@ -50,7 +50,9 @@ async function ensureCsrfToken(): Promise<string | undefined> {
   if (existing) {
     return existing;
   }
-  csrfRequest ??= fetchCsrfToken().finally(() => { csrfRequest = undefined; });
+  csrfRequest ??= fetchCsrfToken().finally(() => {
+    csrfRequest = undefined;
+  });
   return csrfRequest;
 }
 
@@ -116,7 +118,9 @@ export async function apiFetch<T>(
     !path.startsWith('/auth/login')
   ) {
     // Refresh rotates the cookie. Simultaneous requests must share a single rotation.
-    refreshRequest ??= tryRefreshSession().finally(() => { refreshRequest = undefined; });
+    refreshRequest ??= tryRefreshSession().finally(() => {
+      refreshRequest = undefined;
+    });
     const refreshed = await refreshRequest;
     if (refreshed) {
       const updatedCsrf = readCookie('cc_csrf');
@@ -132,7 +136,8 @@ export async function apiFetch<T>(
     rawPayload = response.status === 204 ? undefined : await response.json();
   } catch {
     throw new ApiClientError({
-      status: response.status, code: 'INVALID_RESPONSE',
+      status: response.status,
+      code: 'INVALID_RESPONSE',
       message: `Unexpected server response (HTTP ${response.status})`,
     });
   }
