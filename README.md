@@ -25,7 +25,7 @@ flowchart TD
 
 [Run the demo](docs/PILOT_AND_DEMO.md) · [Explore the architecture](docs/ARCHITECTURE.md) · [Read the API guide](docs/API.md)
 
-## Key Capabilities (Phases 0–10 Implemented)
+## Key Capabilities (Phases 0–12b Implemented)
 
 - **Auth, Sessions & 6-Role RBAC (`Phase 2`):** Argon2id hashing, HttpOnly access (`15m`) + rotating refresh cookies (`30d`) with reuse family revocation, HMAC double-submit CSRF, 5-failure lockout, single-use email verify/reset tokens, DPDP export/deletion (`/me/export`, `DELETE /me`), and central `can(actor, action, resource)` policy across `CITIZEN`, `DEPARTMENT_STAFF`, `DEPARTMENT_MANAGER`, `STATE_ADMIN`, `MODERATOR`, and `SUPER_ADMIN`.
 - **India Geo-Routing & Authorities (`Phase 3`):** All 36 official LGD State/UT codes (`GODL-India`), RFC 7946 CCW polygon checks, sparse `2dsphere` authority coverage routing, and honest `NO_AUTHORITY_ONBOARDED` fallback.
@@ -35,7 +35,8 @@ flowchart TD
 - **Realtime Notifications & Jobs (`Phase 7`):** DB-first `Notification` persistence, Socket.IO with `@socket.io/redis-adapter` and `cc_access` cookie JWT handshake (server-assigned rooms only), BullMQ email queue with HTML-escaped templates & exponential retry fallback, hourly SLA `AT_RISK`/`OVERDUE` escalation, and 14-day auto-close.
 - **Smart Features & Analytics (`Phase 8`):** Configurable priority formula (`P = 0.4·S + 0.3·I + 0.2·A + 0.1·T`) with breakdown UI and DB-backed `SUPER_ADMIN` config, deterministic Unicode duplicate detection supporting **English + Hindi Devanagari** (never auto-merges), atomic idempotent upvotes, cached hotspot aggregations, scoped `$facet` Recharts dashboard (`/admin`), and formula-injection-safe CSV export.
 - **Security Hardening & Moderation (`Phase 9`):** Tuned Helmet CSP, production HSTS, RFC 9116 `/.well-known/security.txt`, optional Cloudflare Turnstile CAPTCHA hook, audited abuse flags & moderation queue (`/moderation`, hide/restore/suspend revoking sessions), bilingual EN/HI legal draft pages (`/privacy`, `/terms`, `/community-guidelines`, `/accessibility`, `/error`), and STRIDE + OWASP Top 10 docs.
-- **Deployment & Observability (`Phase 10`):** Token-protected Prometheus `/metrics` (`prom-client`) with cardinality normalization, opt-in PII-scrubbed Sentry SDK hooks (`@sentry/node` & `@sentry/react`), hourly token/notification retention job, Prometheus alert rules, provisioned Grafana dashboard, `render.yaml` Blueprint, `.github/workflows/deploy.yml`, backup/restore parity drill, and full `docs/RUNBOOK.md`.
+- **Deployment & Observability (`Phase 10`):** Token-protected Prometheus `/metrics` (`prom-client`) with domain counters and cardinality normalization, opt-in PII-scrubbed Sentry SDK hooks (`@sentry/node` & `@sentry/react`), hourly token/notification retention job, Prometheus alert rules, provisioned Grafana dashboard, `render.yaml` Blueprint, `.github/workflows/deploy.yml`, backup/restore parity drill, and full `docs/RUNBOOK.md`.
+- **Interoperability & Public APIs (`Phases 12a–12b`):** Open311 GeoReport v2 read/export endpoints (`/api/v1/open311/v2`), OpenAPI 3.1 spec (`/api/v1/openapi.json`), authority onboarding guide (`docs/AUTHORITY_ONBOARDING.md`), and SHA-256 hashed public read-only API keys with scoped quotas.
 
 ---
 
@@ -83,8 +84,8 @@ Measured directly on the repository (`npm run test:coverage`, `loadSmoke.ts`, `b
 
 | Check                                                         | Result                                                                                                    |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Automated tests (Vitest + Supertest + Testing Library)        | `29` test files, `95` tests passing                                                                       |
-| Global v8 code coverage (70% threshold)                       | Statements `80.43%`, Branches `70.01%`, Functions `79.67%`, Lines `82.86%`                                |
+| Automated tests (Vitest + Supertest + Testing Library)        | `31` test files, `102` tests passing                                                                      |
+| Global v8 code coverage (70% threshold)                       | Statements `80.96%`, Branches `70.24%`, Functions `80.41%`, Lines `83.35%`                                |
 | Production dependency audit (`npm audit --omit=dev`)          | `0` vulnerabilities across `268` packages (`4` moderate dev-only in `vite-plugin-pwa`)                    |
 | 10,000-issue map benchmark (`map.test.ts`, in-memory MongoDB) | `GET /issues/map zoom=5`: `61ms`; `zoom=13` (capped 100): `33ms`; `GET /issues/nearby`: `9ms`             |
 | Concurrent load smoke (`loadSmoke.ts`, 500 seeded issues)     | `20` concurrency, `600` reqs, `0` errors, **`300.9 RPS`**, `p50: 65.1ms`, **`p95: 97.8ms`**, `p99: 144ms` |
