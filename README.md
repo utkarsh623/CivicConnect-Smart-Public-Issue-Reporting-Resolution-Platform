@@ -1,17 +1,29 @@
 # CivicConnect
 
-**Report. Track. Resolve.**
-
-CivicConnect is a full-stack civic-issue reporting and resolution platform built for India as an npm-workspaces TypeScript monorepo.
+CivicConnect lets residents in India report local problems, find nearby reports and follow updates from participating teams. It uses React, TypeScript, Express, MongoDB and Socket.IO.
 
 > **Important Disclosure:** CivicConnect is an **independent civic-tech platform, not an official government service**. Reports can be submitted from anywhere in India, while official resolution tracking exists **only where a local authority or team has onboarded**. Everywhere else, reports operate as a transparent public map and evidence-backed record.  
 > **Emergencies:** Do not report emergencies here — **call 112** (India's single national emergency helpline).
 
 ---
 
-## Core Workflow
+## Follow a report
 
-`Citizen Reports (Photo + GPS + Category)` → `Validate, Check Duplicates & Score Priority` → `Route to Onboarded Authority` → `Staff Resolves with Proof Photo` → `Citizen Confirms or Reopens (Audited)`
+A resident spots a broken streetlight, adds a photo and drops a pin on the map. The platform checks nearby reports for possible duplicates before looking up the team responsible for that location.
+
+```mermaid
+flowchart TD
+    A[Submit photo and location] --> B[Check for duplicates and score priority]
+    B --> C{Local team onboarded?}
+    C -->|No| D[Keep the report on the public map]
+    C -->|Yes| E[Assign to a team]
+    E --> F[Upload proof of resolution]
+    F --> G{Resident confirms?}
+    G -->|Yes| H[Confirm resolution]
+    G -->|Reopen| E
+```
+
+[Run the demo](docs/PILOT_AND_DEMO.md) · [Explore the architecture](docs/ARCHITECTURE.md) · [Read the API guide](docs/API.md)
 
 ## Key Capabilities (Phases 0–10 Implemented)
 
