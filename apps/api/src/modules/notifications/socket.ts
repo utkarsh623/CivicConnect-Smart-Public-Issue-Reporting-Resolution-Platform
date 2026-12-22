@@ -2,6 +2,7 @@ import type http from 'node:http';
 import { createAdapter } from '@socket.io/redis-adapter';
 import type { Redis } from 'ioredis';
 import { Server, type Socket } from 'socket.io';
+import { REALTIME_PATH } from '@civicconnect/shared';
 import { ACCESS_COOKIE_NAME } from '../../lib/cookies.js';
 import { verifyAccessToken } from '../../lib/crypto.js';
 import { logger } from '../../lib/logger.js';
@@ -41,6 +42,7 @@ export function createRealtimeHub(options: {
   customAdapter?: Parameters<Server['adapter']>[0] | undefined;
 }): RealtimeHub {
   const io = new Server(options.httpServer, {
+    path: REALTIME_PATH,
     cors: {
       origin: options.corsOrigins,
       credentials: true,

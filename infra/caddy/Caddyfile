@@ -6,7 +6,7 @@
     reverse_proxy api:4000
   }
 
-  handle /socket.io/* {
+  handle /ready {
     reverse_proxy api:4000
   }
 

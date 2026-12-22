@@ -31,6 +31,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/(health|ready)(?:\?|$)/],
       },
     }),
   ],
@@ -47,6 +48,11 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
+      '/api/socket.io': {
+        target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
+        ws: true,
+        changeOrigin: true,
+      },
       '/api': {
         target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
         changeOrigin: true,
@@ -57,11 +63,6 @@ export default defineConfig({
       },
       '/ready': {
         target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
-        changeOrigin: true,
-      },
-      '/socket.io': {
-        target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
-        ws: true,
         changeOrigin: true,
       },
     },

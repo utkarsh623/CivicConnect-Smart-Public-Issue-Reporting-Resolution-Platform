@@ -2,7 +2,7 @@
 # Docs: https://render.com/docs/blueprint-spec
 # IMPORTANT (Cookies & CSRF): SameSite=Lax cookies require either:
 #   1. A custom parent domain (e.g. app.example.in + api.example.in with COOKIE_DOMAIN=.example.in), OR
-#   2. A reverse proxy serving /api/* and /socket.io/* from the same origin as the web app (see infra/caddy/Caddyfile).
+#   2. A reverse proxy serving /api/* and /api/socket.io/* from the same origin as the web app (see infra/caddy/Caddyfile).
 # Raw *.onrender.com domains sit on the Public Suffix List, so cross-subdomain cookies will NOT be sent.
 services:
   - type: web

@@ -52,7 +52,7 @@ flowchart LR
   S3[("S3 / Cloudflare R2 / RustFS")]
   Obs["Prometheus + Grafana + Sentry"]
 
-  Web -- "/api/v1 (CSRF + HttpOnly Cookies) & /socket.io" --> API
+  Web -- "/api/v1 (CSRF + HttpOnly Cookies) & /api/socket.io" --> API
   Web -.-> Shared
   API -.-> Shared
   API --> Mongo
