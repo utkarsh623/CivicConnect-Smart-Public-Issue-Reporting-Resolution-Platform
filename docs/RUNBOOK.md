@@ -48,7 +48,7 @@ docker compose up --build
 
 ## 6. Abuse Wave Response
 
-1. Confirm `CAPTCHA_PROVIDER=turnstile` and `CAPTCHA_SECRET_KEY` are active on staging/prod.
+1. Confirm `CAPTCHA_PROVIDER=turnstile`, `CAPTCHA_SECRET_KEY` (API), and `VITE_TURNSTILE_SITE_KEY` (Web) are active on staging/prod.
 2. Inspect `GET /api/v1/moderation/queue?status=PENDING` (as `MODERATOR`/`SUPER_ADMIN`).
 3. Hide spam reports (`HIDE_CONTENT`) and suspend offending accounts (`SUSPEND_USER`, which revokes all active refresh sessions automatically).
 4. Monitor `civicconnect_upload_failures_total` and `429 RATE_LIMITED` logs for repeat IP/user bursts; tighten limits in `rateLimit.middleware.ts` if needed.
