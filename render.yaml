@@ -67,6 +67,7 @@ services:
         sync: false
       - key: SENTRY_DSN
         sync: false
+      # Keep CAPTCHA_PROVIDER=none on staging until both CAPTCHA_SECRET_KEY and VITE_TURNSTILE_SITE_KEY are configured
       - key: CAPTCHA_PROVIDER
         value: turnstile
       - key: CAPTCHA_SECRET_KEY
@@ -99,4 +100,6 @@ services:
       - key: VITE_MAP_TILE_STYLE_URL
         value: https://tiles.openfreemap.org/styles/liberty
       - key: VITE_SENTRY_DSN
+        sync: false
+      - key: VITE_TURNSTILE_SITE_KEY
         sync: false

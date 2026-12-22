@@ -416,5 +416,10 @@
     "accessibilityBody": "Built toward WCAG 2.2 AA standards with skip-to-content navigation, semantic landmarks, keyboard support, minimum 40px touch targets, color-independent status labels, and bilingual EN/HI support.",
     "serverErrorTitle": "Service temporarily unavailable",
     "serverErrorBody": "An unexpected server error occurred. Please retry in a moment or call 112 for emergencies."
+  },
+  "captcha": {
+    "label": "Human verification",
+    "requiredError": "Please complete the human verification challenge before submitting.",
+    "errorHint": "Verification widget could not load or expired. Please refresh and try again."
   }
 }

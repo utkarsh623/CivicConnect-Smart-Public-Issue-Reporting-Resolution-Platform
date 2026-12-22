@@ -92,10 +92,16 @@ export async function resolveJurisdictionForPin(
   return data;
 }
 
-export async function createIssueReport(input: CreateIssueInput): Promise<PublicIssueDetail> {
+export async function createIssueReport(
+  input: CreateIssueInput,
+  captchaToken?: string,
+): Promise<PublicIssueDetail> {
   const { data } = await apiFetch<{ ok: true; issue: PublicIssueDetail }>('/issues', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(captchaToken ? { 'X-Captcha-Token': captchaToken } : {}),
+    },
     body: JSON.stringify(input),
   });
   return data.issue;

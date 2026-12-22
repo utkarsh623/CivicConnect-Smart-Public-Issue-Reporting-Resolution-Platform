@@ -28,6 +28,7 @@ import {
   type PublicUser,
 } from '@civicconnect/shared';
 import { ApiClientError } from '../../../lib/apiClient';
+import { getTurnstileSiteKey, TurnstileWidget } from '../../../components/ui/TurnstileWidget';
 import {
   checkIssueDuplicates,
   createIssueReport,
@@ -106,6 +107,9 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
 
   const [formError, setFormError] = useState<string | null>(null);
   const [createdIssue, setCreatedIssue] = useState<PublicIssueDetail | null>(null);
+  const turnstileSiteKey = getTurnstileSiteKey();
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
   useEffect(() => {
     saveDraft(draft);
@@ -125,10 +129,13 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
   const canSubmitOnline = Boolean(user?.isEmailVerified);
 
   const createMutation = useMutation({
-    mutationFn: (input: CreateIssueInput) => createIssueReport(input),
+    mutationFn: (args: { input: CreateIssueInput; captchaToken?: string | undefined }) =>
+      createIssueReport(args.input, args.captchaToken),
     onSuccess: async (issue) => {
       clearDraft();
       setHasSavedDraftBanner(false);
+      setCaptchaToken(null);
+      setCaptchaResetKey((k) => k + 1);
       setCreatedIssue(issue);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['issues'] }),
@@ -136,6 +143,10 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
       ]);
     },
     onError: (err) => {
+      if (turnstileSiteKey) {
+        setCaptchaToken(null);
+        setCaptchaResetKey((k) => k + 1);
+      }
       if (err instanceof ApiClientError) {
         setFormError(err.message);
       } else {
@@ -291,8 +302,12 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
       setFormError(t('issues.verifyRequiredNotice'));
       return;
     }
+    if (turnstileSiteKey && !captchaToken) {
+      setFormError(t('captcha.requiredError'));
+      return;
+    }
 
-    createMutation.mutate(payload);
+    createMutation.mutate({ input: payload, captchaToken: captchaToken ?? undefined });
   };
 
   const handleSaveOffline = () => {
@@ -308,14 +323,27 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
 
   const handleSyncQueued = async () => {
     if (!canSubmitOnline || queuedReports.length === 0) return;
+    if (turnstileSiteKey && !captchaToken) {
+      setFormError(t('captcha.requiredError'));
+      return;
+    }
     setSyncingQueue(true);
     setFormError(null);
     let lastCreated: PublicIssueDetail | null = null;
     try {
       for (const item of queuedReports) {
-        const created = await createIssueReport({ ...item.payload, images: [] });
+        const created = await createIssueReport(
+          { ...item.payload, images: [] },
+          captchaToken ?? undefined,
+        );
         removeQueuedReport(item.localId);
         lastCreated = created;
+        // Cloudflare Turnstile tokens are single-use; sync one report per challenge
+        if (turnstileSiteKey) {
+          setCaptchaToken(null);
+          setCaptchaResetKey((k) => k + 1);
+          break;
+        }
       }
       setQueuedReports(loadQueuedReports());
       await Promise.all([
@@ -951,6 +979,12 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
                 </ul>
               </div>
             )}
+
+            <TurnstileWidget
+              siteKey={turnstileSiteKey}
+              resetKey={captchaResetKey}
+              onTokenChange={setCaptchaToken}
+            />
 
             {formError && (
               <div
