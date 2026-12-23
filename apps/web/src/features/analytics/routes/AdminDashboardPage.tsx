@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, Download, Flame, Settings } from 'lucide-react';
 import { lazy, Suspense, useState, type FormEvent } from 'react';
+import { AuthorityManagement } from '../components/AuthorityManagement';
 import { useTranslation } from 'react-i18next';
 import type { PublicUser, ScoringConfig } from '@civicconnect/shared';
 import {
@@ -150,6 +151,9 @@ export function AdminDashboardPage({ user }: { user: PublicUser | null | undefin
           </button>
         </div>
       </section>
+      {user && (isSuperAdmin || user.role === 'STATE_ADMIN') && (
+        <AuthorityManagement key={user.id} user={user} />
+      )}
 
       {csvNotice && (
         <p role="status" className="text-xs font-medium text-teal-800 dark:text-teal-300">

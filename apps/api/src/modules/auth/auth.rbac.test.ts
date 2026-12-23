@@ -7,6 +7,8 @@ import { hashPassword } from '../../lib/crypto.js';
 import { MemoryMailer } from '../../lib/mailer.js';
 import { connectMongo, disconnectMongo } from '../../lib/mongo.js';
 import { AuditLogModel } from '../audit/auditLog.model.js';
+import { bootstrapAdmin } from '../admin/bootstrap.js';
+import { AuthorityModel } from '../authorities/authority.model.js';
 import { UserModel } from '../users/user.model.js';
 import { ActionTokenModel } from './actionToken.model.js';
 import { RefreshTokenModel } from './refreshToken.model.js';
@@ -61,6 +63,32 @@ describe('Phase 2 Auth, CSRF, Rotation, Lockout, IDOR & 6-Role RBAC Matrix', () 
       ActionTokenModel.deleteMany({}),
       AuditLogModel.deleteMany({}),
     ]);
+  });
+
+  it('bootstraps only the named verified active account and stops once an admin exists', async () => {
+    const fields = {
+      name: 'Owner',
+      passwordHash: 'test-only',
+      consent: { termsVersion: '1', privacyVersion: '1', at: new Date() },
+    };
+    const user = await UserModel.create({ ...fields, email: 'owner@example.in' });
+    const other = await UserModel.create({
+      ...fields,
+      email: 'second@example.in',
+      isEmailVerified: true,
+    });
+    const id = user._id.toString();
+    expect(await bootstrapAdmin('bad')).toBe('invalid account ID');
+    expect(await bootstrapAdmin(id)).toBe('account missing or ineligible');
+    await UserModel.updateOne({ _id: id }, { isEmailVerified: true, isActive: false });
+    expect(await bootstrapAdmin(id)).toBe('account missing or ineligible');
+    await UserModel.updateOne({ _id: id }, { isActive: true });
+    expect(await bootstrapAdmin(id)).toBe('admin created');
+    expect(await bootstrapAdmin(other._id.toString())).toBe('admin already exists');
+    expect((await UserModel.findById(id))?.role).toBe('SUPER_ADMIN');
+    expect(await AuditLogModel.countDocuments({ action: 'ADMIN_BOOTSTRAPPED', targetId: id })).toBe(
+      1,
+    );
   });
 
   async function initCsrf(agent: ReturnType<typeof createApp>) {
@@ -398,6 +426,7 @@ describe('Phase 2 Auth, CSRF, Rotation, Lockout, IDOR & 6-Role RBAC Matrix', () 
       { path: '/api/v1/state/overview', allowed: ['STATE_ADMIN', 'SUPER_ADMIN'] },
       { path: '/api/v1/moderation/queue', allowed: ['MODERATOR', 'SUPER_ADMIN'] },
       { path: '/api/v1/admin/users', allowed: ['SUPER_ADMIN'] },
+      { path: '/api/v1/admin/authorities', allowed: ['SUPER_ADMIN', 'STATE_ADMIN'] },
       { path: '/api/v1/admin/audit-logs', allowed: ['SUPER_ADMIN'] },
     ];
 
@@ -422,12 +451,33 @@ describe('Phase 2 Auth, CSRF, Rotation, Lockout, IDOR & 6-Role RBAC Matrix', () 
 
     // SUPER_ADMIN updates CITIZEN role and writes an AuditLog
     const citizenDoc = await UserModel.findOne({ email: 'citizen@civic.example.in' }).exec();
+    const changeRole = (id: string, body: Record<string, string>) =>
+      request(app)
+        .patch('/api/v1/admin/users/' + id + '/role')
+        .set('Cookie', buildCookieHeader(jarsByRole.SUPER_ADMIN))
+        .set('X-CSRF-Token', jarsByRole.SUPER_ADMIN.cc_csrf ?? '')
+        .send(body);
+    const admin = await UserModel.findOne({ role: 'SUPER_ADMIN' });
+    await changeRole(String(admin?._id), { role: 'CITIZEN' }).expect(403);
+    const memberId = String(citizenDoc?._id);
+    await changeRole(memberId, { role: 'DEPARTMENT_STAFF' }).expect(400);
+    const team = await AuthorityModel.create({
+      name: 'Local team',
+      stateName: 'Bihar',
+      type: 'PWD',
+      categories: ['ROADS_POTHOLES'],
+    });
+    await changeRole(memberId, { role: 'DEPARTMENT_STAFF', authorityId: String(team._id) }).expect(
+      200,
+    );
+    expect((await UserModel.findById(memberId))?.authorityId).toBe(String(team._id));
     const promoteRes = await request(app)
       .patch(`/api/v1/admin/users/${citizenDoc?._id.toString()}/role`)
       .set('Cookie', buildCookieHeader(jarsByRole.SUPER_ADMIN))
       .set('X-CSRF-Token', jarsByRole.SUPER_ADMIN.cc_csrf ?? '')
       .send({ role: 'MODERATOR' });
     expect(promoteRes.status).toBe(200);
+    expect((await UserModel.findById(memberId))?.authorityId).toBeNull();
     expect((promoteRes.body as { user: { role: string } }).user.role).toBe('MODERATOR');
 
     // CITIZEN cannot promote someone

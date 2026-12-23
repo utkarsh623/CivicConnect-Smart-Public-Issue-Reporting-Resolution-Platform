@@ -11,7 +11,8 @@ import {
   type UpdateUserRoleInput,
 } from '@civicconnect/shared';
 import { hashSha256 } from '../../lib/crypto.js';
-import { forbidden, notFound, unauthorized } from '../../lib/errors.js';
+import { badRequest, forbidden, notFound, unauthorized } from '../../lib/errors.js';
+import { AuthorityModel } from '../authorities/authority.model.js';
 import { requirePolicy } from '../../middleware/auth.middleware.js';
 import { validateRequest } from '../../middleware/validate.middleware.js';
 import { listAuditLogsPaginated, recordAuditEvent } from '../audit/auditLog.repository.js';
@@ -59,11 +60,28 @@ export function createAdminAndRoleRoutes(options: { requireAuth: RequestHandler 
 
       const existing = await findRawUserById(params.id);
       if (!existing) throw notFound('User not found');
+      if (existing._id.toString() === req.authUser.id)
+        throw forbidden('Cannot change your own access');
+      if (body.role !== 'CITIZEN' && !existing.isEmailVerified) {
+        throw badRequest('Verify the account email before granting access');
+      }
+      let authorityId = null;
+      if (body.role === 'DEPARTMENT_STAFF' || body.role === 'DEPARTMENT_MANAGER') {
+        if (
+          !body.authorityId ||
+          !/^[a-f\d]{24}$/i.test(body.authorityId) ||
+          !(await AuthorityModel.exists({ _id: body.authorityId, isActive: true }))
+        ) {
+          throw badRequest('Select an enabled authority');
+        }
+        authorityId = body.authorityId.toLowerCase();
+      }
+      if (body.role === 'STATE_ADMIN' && !body.state) throw badRequest('Select a state');
 
       const updated = await updateUserRoleAndStatus(params.id, {
         role: body.role,
-        authorityId: body.authorityId,
-        state: body.state,
+        authorityId,
+        state: body.role === 'STATE_ADMIN' ? body.state : null,
         isActive: body.isActive,
       });
       if (!updated) throw notFound('User not found');

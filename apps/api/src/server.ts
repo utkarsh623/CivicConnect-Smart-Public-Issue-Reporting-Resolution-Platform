@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { bootstrapAdmin } from './modules/admin/bootstrap.js';
 import http from 'node:http';
 import { resolve } from 'node:path';
 import { createApp } from './app.js';
@@ -113,6 +114,12 @@ async function start(): Promise<void> {
         'Initial dependency connection failed; /ready will report 503 until available',
       );
     }
+  }
+
+  const adminId = process.env.BOOTSTRAP_ADMIN_USER_ID?.trim();
+  if (adminId && results[0].status === 'fulfilled') {
+    const outcome = await bootstrapAdmin(adminId);
+    logger.info({ outcome }, 'Admin bootstrap');
   }
 
   if (redisClient.status === 'ready') {

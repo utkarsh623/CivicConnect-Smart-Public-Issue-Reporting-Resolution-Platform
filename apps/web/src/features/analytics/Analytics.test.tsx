@@ -11,6 +11,7 @@ import {
 import { AppProviders, createAppQueryClient } from '../../app/providers';
 import { AppRoutes } from '../../app/router';
 import { setAppLanguage } from '../../lib/i18n';
+import { AuthorityManagement } from './components/AuthorityManagement';
 
 vi.mock('socket.io-client', () => ({
   io: () => ({ on: vi.fn(), disconnect: vi.fn() }),
@@ -134,6 +135,49 @@ describe('Web Phase 8 Analytics Dashboard & Upvote/Breakdown UI', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it('creates an invited authority in the selected area and exposes department and staff controls', async () => {
+    let created: unknown;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) => {
+        if (input.includes('/geo/units'))
+          return Response.json({ items: [{ id: 's1', name: 'Bihar', code: '10', type: 'STATE' }] });
+        if (init?.method === 'POST' && typeof init.body === 'string') {
+          created = JSON.parse(init.body);
+          return Response.json({ ok: true });
+        }
+        return Response.json({
+          items:
+            created && typeof created === 'object'
+              ? [{ ...created, id: 'a1', areas: ['Bihar'], isActive: true }]
+              : [],
+          total: created ? 1 : 0,
+        });
+      }),
+    );
+    render(
+      <AppProviders queryClient={createAppQueryClient({ retry: false })}>
+        <AuthorityManagement user={{ ...SUPER_ADMIN, role: 'SUPER_ADMIN', locale: 'en' }} />
+      </AppProviders>,
+    );
+    fireEvent.click(screen.getByText('Manage authorities'));
+    fireEvent.click(screen.getByText('Add authority'));
+    await screen.findByText('Bihar (10)');
+    fireEvent.change(screen.getByLabelText(/^State/), { target: { value: 's1' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Local roads' } });
+    fireEvent.click(screen.getByLabelText('Roads & Potholes'));
+    fireEvent.click(screen.getByText('Save changes'));
+    expect(await screen.findByText('Local roads')).toBeInTheDocument();
+    expect(created).toMatchObject({
+      onboardingStatus: 'INVITED',
+      categories: ['ROADS_POTHOLES'],
+      geoUnitIds: ['s1'],
+      stateName: 'Bihar',
+    });
+    expect(screen.getByText('Staff access')).toBeInTheDocument();
+    expect(screen.getByText('Departments')).toBeInTheDocument();
   });
 
   it('renders /admin KPIs, hotspots, authority table, CSV export, and SUPER_ADMIN scoring config', async () => {

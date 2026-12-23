@@ -69,6 +69,8 @@ export function AccountSessionsPage() {
           <div>
             <dt className="text-xs text-slate-500">{t('auth.emailLabel')}</dt>
             <dd className="font-medium">{user.email}</dd>
+            <dt className="mt-2 text-xs text-slate-500">{t('management.accountId')}</dt>
+            <dd className="break-all font-mono text-sm select-all">{user.id}</dd>
           </div>
           <div>
             <dt className="text-xs text-slate-500">Role</dt>

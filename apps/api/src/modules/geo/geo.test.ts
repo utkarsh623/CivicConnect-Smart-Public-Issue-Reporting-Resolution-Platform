@@ -176,6 +176,27 @@ describe('Phase 3 Geo Reference Data, Jurisdiction Routing & Authority APIs', ()
         categories: ['ROADS_POTHOLES'],
       });
     expect(crossState.status).toBe(403);
+    await request(app)
+      .post('/api/v1/admin/authorities')
+      .set('Cookie', cookieHeader)
+      .set('X-CSRF-Token', nextCsrf)
+      .send({
+        name: 'Wrong area',
+        type: 'PWD',
+        stateName: 'Karnataka',
+        geoUnitIds: [String(biharState?._id)],
+        categories: ['ROADS_POTHOLES'],
+      })
+      .expect(400);
+    await AuthorityModel.updateMany({ stateName: 'Karnataka' }, { isActive: false });
+    const managed = await request(app)
+      .get('/api/v1/admin/authorities?stateName=Maharashtra')
+      .set('Cookie', cookieHeader)
+      .expect(200);
+    expect(managed.body).toMatchObject({
+      total: 1,
+      items: [{ stateName: 'Karnataka', isActive: false }],
+    });
 
     // Clockwise exterior polygon rejected by RFC 7946 validation (400)
     const cwPolygon = [

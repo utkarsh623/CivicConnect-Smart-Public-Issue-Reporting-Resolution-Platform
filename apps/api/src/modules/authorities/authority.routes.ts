@@ -17,6 +17,7 @@ import {
   createAuthority,
   createDepartmentForAuthority,
   listDepartmentsForAuthority,
+  listManagedAuthorities,
   listPublicAuthorities,
   updateAuthority,
 } from './authority.service.js';
@@ -43,6 +44,18 @@ export function createAuthoritiesPublicRouter(): Router {
 
 export function createAuthoritiesAdminRouter(options: { requireAuth: RequestHandler }): Router {
   const router = Router();
+
+  router.get(
+    '/',
+    options.requireAuth,
+    requirePolicy('authority:manage'),
+    validateRequest({ query: listAuthoritiesQuerySchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { query } = res.locals.validated as { query: ListAuthoritiesQuery };
+      res.json({ ok: true, ...(await listManagedAuthorities(req.authUser, query)) });
+    },
+  );
 
   router.post(
     '/',

@@ -4,6 +4,20 @@ Use this checklist when onboarding a real municipal ward, panchayat, housing soc
 
 > Keep the **independent platform** disclosure visible everywhere unless a signed government MOU authorizes official labeling.
 
+## First administrator
+
+1. Deploy the dashboard update. Sign in with an active, verified citizen account and copy **Account ID** from **Account & Sessions** at `/account`.
+2. In the API service's environment, set `BOOTSTRAP_ADMIN_USER_ID` to that exact ID. Restart the service. On Render, save and deploy the change. Keep the value out of the repository and browser build.
+3. Check the server log for `Admin bootstrap` and `admin created`. Startup skips the grant if a non-deleted super admin exists. An invalid, inactive or unverified account cannot receive the grant.
+4. Remove the variable and redeploy. The role persists in MongoDB. Sign in again and open **Admin dashboard** at `/admin`.
+
+## Dashboard workflow
+
+1. Open **Manage authorities → Service areas** as a super admin. Select existing parents or add areas in order from state to district to city to ward. Paste the GeoJSON geometry object, including its type and coordinates, and record the source, licence and version.
+2. Under **Add authority**, select the narrowest applicable area. The entire selected area is eligible for routing. Choose categories and a resolution target. Leave the status at **Invited** while confirming participation.
+3. Add **Departments** and their categories. A super admin can use **Staff access** to assign verified citizens to the authority as staff or managers. Choose **Citizen** to revoke that role. Disabling a directory entry stops new routing and does not revoke existing staff roles.
+4. After confirming participation, use **Edit** to set the status to **Active** and keep the entry enabled. Check coverage on the report form. Existing public records retain their original routing.
+
 ## Step 1 — Add Geography Boundary (`SUPER_ADMIN`)
 
 Create a versioned `GeoUnit` (`STATE`, `DISTRICT`, `CITY`, or `WARD`) with a **counter-clockwise** GeoJSON exterior ring:
