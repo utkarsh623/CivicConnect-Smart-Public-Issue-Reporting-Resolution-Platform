@@ -202,6 +202,14 @@ describe('Phase 10 Observability — Prometheus /metrics, Sentry Init & Data Ret
         auth: { user: 'apikey', pass: 'secret-smtp-pass' },
       });
 
+      createSmtpMailer({ host: 'smtp.example.in', port: 2525, from: 'no-reply@example.in' });
+      expect(transportSpy).toHaveBeenLastCalledWith({
+        host: 'smtp.example.in',
+        port: 2525,
+        secure: false,
+        requireTLS: true,
+      });
+
       await expect(
         mailer.sendMail({
           to: 'citizen@example.in',

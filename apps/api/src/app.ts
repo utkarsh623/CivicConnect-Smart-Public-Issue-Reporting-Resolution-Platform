@@ -10,6 +10,7 @@ import { logger as defaultLogger } from './lib/logger.js';
 import { MemoryMailer, type Mailer } from './lib/mailer.js';
 import { createMetricsBundle, type MetricsBundle } from './lib/metrics.js';
 import { pingMongo } from './lib/mongo.js';
+import { createWebRouter } from './lib/web.js';
 import { createOptionalAuth, createRequireAuth } from './middleware/auth.middleware.js';
 import { createCaptchaMiddleware, type CaptchaConfig } from './middleware/captcha.middleware.js';
 import { createCsrfMiddleware } from './middleware/csrf.middleware.js';
@@ -59,6 +60,7 @@ import { createMeRouter } from './modules/users/me.routes.js';
 
 export interface CreateAppOptions {
   nodeEnv?: string | undefined;
+  webDist?: string | undefined;
   corsOrigins?: string[] | undefined;
   trustProxy?: number | undefined;
   readinessCheckers?: Partial<ReadinessCheckers> | undefined;
@@ -166,10 +168,6 @@ export function createApp(options: CreateAppOptions = {}): Express {
   }
 
   app.use(requestIdMiddleware);
-  app.use(metrics.httpMetricsMiddleware);
-  if (options.enableHttpLogs !== false) {
-    app.use(createHttpLoggerMiddleware(options.logger ?? defaultLogger));
-  }
 
   app.use(
     helmet({
@@ -198,6 +196,14 @@ export function createApp(options: CreateAppOptions = {}): Express {
       },
     }),
   );
+  // Serve the optional SPA before API logging so email-link tokens stay out of request logs.
+  if (options.webDist) {
+    app.use(createWebRouter(options.webDist));
+  }
+  app.use(metrics.httpMetricsMiddleware);
+  if (options.enableHttpLogs !== false) {
+    app.use(createHttpLoggerMiddleware(options.logger ?? defaultLogger));
+  }
   app.use(
     cors({
       credentials: true,

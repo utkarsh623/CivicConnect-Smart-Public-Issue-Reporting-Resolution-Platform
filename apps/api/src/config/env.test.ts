@@ -26,6 +26,14 @@ describe('API env config validation', () => {
     ]);
   });
 
+  it('uses the platform port and serves the web build only when explicitly enabled', () => {
+    expect(loadEnv(validEnv).SERVE_WEB).toBeUndefined();
+    expect(loadEnv({ ...validEnv, SERVE_WEB: 'false' }).SERVE_WEB).toBe(false);
+    expect(
+      loadEnv({ ...validEnv, API_PORT: undefined, PORT: '10000', SERVE_WEB: 'true' }),
+    ).toMatchObject({ API_PORT: 10000, SERVE_WEB: true });
+  });
+
   it('fails fast when MONGO_URI is missing or invalid', () => {
     expect(() => loadEnv({ ...validEnv, MONGO_URI: undefined })).toThrow(
       /Invalid environment configuration/,

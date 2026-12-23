@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import http from 'node:http';
+import { resolve } from 'node:path';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import {
@@ -64,6 +65,7 @@ const dispatcher = createNotificationDispatcher({
 
 const app = createApp({
   nodeEnv: env.NODE_ENV,
+  webDist: env.SERVE_WEB ? resolve(import.meta.dirname, '../../web/dist') : undefined,
   corsOrigins: env.CORS_ORIGINS,
   trustProxy: env.TRUST_PROXY,
   logger,

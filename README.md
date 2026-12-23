@@ -147,7 +147,8 @@ npx tsx apps/api/src/scripts/backupDrill.ts
 
 ## Deployment
 
-See [`render.yaml`](render.yaml), [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), [docs/RUNBOOK.md](docs/RUNBOOK.md), and the pre-launch status in [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
+- **Free demo** — Follow the [Render setup guide](docs/RENDER_FREE.md) and set **Blueprint Path** to [`render.free.yaml`](render.free.yaml). One free Node service serves the website and API together.
+- **Production** — [`render.yaml`](render.yaml) uses a paid backend. See [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), [docs/RUNBOOK.md](docs/RUNBOOK.md), and [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
 
 ## Documentation
 
