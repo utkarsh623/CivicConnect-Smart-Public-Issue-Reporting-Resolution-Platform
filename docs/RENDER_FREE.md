@@ -1,6 +1,6 @@
 # Test CivicConnect on Render Free
 
-Use [`render.free.yaml`](../render.free.yaml) for a demo with synthetic data. The default [`render.yaml`](../render.yaml) selects a paid backend. If Render asks for a card, cancel and check the Blueprint path and both plans before proceeding.
+Use synthetic data for this demo. The [free setup shortcut](https://render.com/deploy?repo=https://github.com/utkarsh623/civic-connect/tree/codex/render-free) opens the `codex/render-free` branch, where the default `render.yaml` requests Free plans. The web service builds the application from `main`. The [production Blueprint on main](https://github.com/utkarsh623/civic-connect/blob/main/render.yaml) selects a paid backend.
 
 ## 1. Prepare the five inputs
 
@@ -20,8 +20,8 @@ Registration sends a verification link. Use a test inbox you control. The app re
 
 ## 2. Review and deploy
 
-1. Open the [Render Dashboard](https://dashboard.render.com) and select **New → Blueprint**. Connect the GitHub repository `utkarsh623/civic-connect`.
-2. Set the Blueprint name to `civic-connect-demo`, branch to `main`, and **Blueprint Path** to **`render.free.yaml`**. If the default file triggered a payment prompt, dismiss it, change the path, and retry the review.
+1. If a payment prompt appears when connecting the repository, cancel it. Open the [free setup shortcut](https://render.com/deploy?repo=https://github.com/utkarsh623/civic-connect/tree/codex/render-free) in the browser signed in to your Render workspace.
+2. Name the Blueprint `civic-connect-demo`. Verify the **Blueprint branch** is `codex/render-free` and the **Blueprint Path** is `render.yaml`. If you can edit the path on `main`, [`render.free.yaml`](../render.free.yaml) is an alternative. Choose only one setup. Stop if Render still asks for a card.
 3. Verify the proposed changes are limited to **civicconnect-demo** (Free web service) and **civicconnect-demo-cache** (Free Key Value). Both run in Singapore. Stop if a paid resource or an update to an unrelated service appears. Render allows [one free Key Value instance per workspace](https://render.com/docs/free#free-key-value).
 4. Enter the five values above. Click **Deploy Blueprint** when the review matches. Render generates the authentication and metrics secrets, connects Redis privately, and supplies the website URL automatically.
 5. As soon as the web service appears, open **civicconnect-demo → Connect → Outbound**. Add its [outbound IP ranges](https://render.com/docs/outbound-ip-addresses) to your [Atlas project IP access list](https://www.mongodb.com/docs/atlas/security/ip-access-list/). Avoid opening the database to the whole internet. If the first connection timed out, use **Manual Deploy → Deploy latest commit** after Atlas applies the changes.
