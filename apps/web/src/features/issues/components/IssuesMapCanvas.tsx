@@ -15,6 +15,7 @@ import {
   INDIA_DEFAULT_CENTER,
   isWebGLSupported,
   MAP_ATTRIBUTION,
+  MAP_ATTRIBUTION_OPTIONS,
   MAP_STYLE_URL,
 } from '../lib/mapConfig';
 
@@ -97,7 +98,7 @@ export function IssuesMapCanvas({
       attributionControl: false,
     });
     map.addControl(new NavigationControl(), 'top-right');
-    map.addControl(new AttributionControl({ customAttribution: MAP_ATTRIBUTION }), 'bottom-right');
+    map.addControl(new AttributionControl(MAP_ATTRIBUTION_OPTIONS), 'bottom-right');
 
     let timer: ReturnType<typeof setTimeout> | null = null;
 

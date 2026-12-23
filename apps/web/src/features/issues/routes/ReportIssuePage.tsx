@@ -6,13 +6,13 @@ import {
   CloudOff,
   Compass,
   MapPin,
-  PhoneCall,
   Trash2,
 } from 'lucide-react';
 import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -119,6 +119,17 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
 
   const [formError, setFormError] = useState<string | null>(null);
   const [createdIssue, setCreatedIssue] = useState<PublicIssueDetail | null>(null);
+  const activeStep = useRef<HTMLButtonElement>(null);
+  const receipt = useRef<HTMLHeadingElement>(null);
+  const queue = useRef<HTMLDivElement>(null);
+  const nextFocus = useRef<'step' | 'receipt' | 'queue' | null>(null);
+  useLayoutEffect(() => {
+    if (!nextFocus.current) return;
+    const target = { step: activeStep, receipt, queue }[nextFocus.current].current;
+    nextFocus.current = null;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  }, [draft, createdIssue, queuedReports]);
   const turnstileSiteKey = getTurnstileSiteKey();
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
@@ -153,6 +164,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
 
   function goToStep(step: IssueFormDraft['step']) {
     if (uploadingPhoto || createMutation.isPending) return;
+    nextFocus.current = 'step';
     const missingPin = step === 3 && !hasPin;
     setFormError(missingPin ? t('issues.locationRequired') : null);
     if (step !== 3) setCaptchaToken(null);
@@ -180,6 +192,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     mutationFn: (args: { input: CreateIssueInput; captchaToken?: string | undefined }) =>
       createIssueReport(args.input, args.captchaToken),
     onSuccess: async (issue) => {
+      nextFocus.current = 'receipt';
       resetDraft();
       setCaptchaResetKey((k) => k + 1);
       setCreatedIssue(issue);
@@ -353,6 +366,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
   function queueReport(payload: CreateIssueInput) {
     try {
       enqueueOfflineReport(payload, userId);
+      nextFocus.current = 'queue';
       setQueuedReports(loadQueuedReports(userId));
       resetDraft();
     } catch {
@@ -370,7 +384,9 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
       <section className="mx-auto max-w-2xl space-y-5 rounded-2xl border border-emerald-300 bg-white p-6 dark:border-emerald-800 dark:bg-slate-900">
         <div className="flex items-center gap-3 text-emerald-700 dark:text-emerald-400">
           <CheckCircle2 className="h-7 w-7 shrink-0" aria-hidden="true" />
-          <h1 className="text-2xl font-bold">{t('issues.createdHeading')}</h1>
+          <h1 tabIndex={-1} ref={receipt} className="scroll-mt-10 text-2xl font-bold">
+            {t('issues.createdHeading')}
+          </h1>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
@@ -406,7 +422,10 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
           </Link>
           <button
             type="button"
-            onClick={() => setCreatedIssue(null)}
+            onClick={() => {
+              nextFocus.current = 'step';
+              setCreatedIssue(null);
+            }}
             className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             {t('issues.reportAnotherBtn')}
@@ -423,14 +442,6 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
           {t('pages.reportSubtitle')}
         </p>
-
-        <div
-          role="alert"
-          className="mt-4 flex items-center gap-2 rounded-xl bg-amber-100 px-4 py-3 text-xs font-semibold text-amber-950 dark:bg-amber-950 dark:text-amber-100"
-        >
-          <PhoneCall className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{t('banners.emergency')}</span>
-        </div>
 
         {!isOnline && (
           <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-200 px-4 py-3 text-xs font-medium text-slate-900 dark:bg-slate-800 dark:text-slate-100">
@@ -477,15 +488,17 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
         )}
       </section>
 
-      <OfflineReports
-        userId={userId}
-        canSync={isOnline && canSubmitOnline}
-        reports={queuedReports}
-        onChange={setQueuedReports}
-      />
+      <div ref={queue} tabIndex={-1} className="scroll-mt-4 empty:hidden">
+        <OfflineReports
+          userId={userId}
+          canSync={isOnline && canSubmitOnline}
+          reports={queuedReports}
+          onChange={setQueuedReports}
+        />
+      </div>
 
       {/* 3-step indicator */}
-      <nav aria-label="Report workflow steps" className="grid grid-cols-3 gap-2 text-xs">
+      <nav aria-label={t('issues.stepsLabel')} className="grid grid-cols-3 gap-2 text-xs">
         {([1, 2, 3] as const).map((stepNum) => {
           const labels: Record<1 | 2 | 3, string> = {
             1: t('issues.stepOne'),
@@ -496,11 +509,12 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
           return (
             <button
               key={stepNum}
+              ref={active ? activeStep : undefined}
               type="button"
               disabled={uploadingPhoto || createMutation.isPending}
               onClick={() => goToStep(stepNum)}
               aria-current={active ? 'step' : undefined}
-              className={`min-h-11 rounded-xl border px-3 py-2 font-semibold transition-colors ${
+              className={`min-h-11 scroll-mt-4 rounded-xl border px-2 py-2 font-semibold transition-colors sm:px-3 ${
                 active
                   ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-500 dark:text-slate-950'
                   : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
@@ -636,6 +650,11 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
 
         {draft.step === 2 && (
           <div className="space-y-5">
+            {(formError || (!hasPin && (draft.lng || draft.lat))) && (
+              <p role="alert" className="text-sm font-medium text-rose-700 dark:text-rose-400">
+                {t('issues.locationRequired')}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -677,7 +696,10 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               </label>
               <select
                 id="report-city-jump"
-                defaultValue=""
+                value={
+                  INDIA_CITY_PRESETS.find((city) => city.lng === lng && city.lat === lat)?.name ??
+                  ''
+                }
                 onChange={(e) => {
                   const preset = INDIA_CITY_PRESETS.find((c) => c.name === e.target.value);
                   if (preset) {
@@ -686,7 +708,9 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
                 }}
                 className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
               >
-                <option value="">{t('map.allIndia')}</option>
+                <option value="" disabled>
+                  {t('map.jumpCityLabel')}
+                </option>
                 {INDIA_CITY_PRESETS.map((city) => (
                   <option key={city.name} value={city.name}>
                     {city.name}, {city.state}
@@ -757,11 +781,6 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               )}
             </div>
 
-            {(formError || (!hasPin && (draft.lng || draft.lat))) && (
-              <p role="alert" className="text-sm font-medium text-rose-700 dark:text-rose-400">
-                {t('issues.locationRequired')}
-              </p>
-            )}
             {hasPin && coverage.isError && (
               <p role="status" className="text-sm text-amber-800 dark:text-amber-300">
                 {t('issues.coverageFailed')}

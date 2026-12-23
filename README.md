@@ -88,8 +88,8 @@ Measured directly on the repository (`npm run test:coverage`, `loadSmoke.ts`, `b
 
 | Check                                                         | Result                                                                                                    |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Automated tests (Vitest + Supertest + Testing Library)        | `33` test files, `115` tests passing                                                                      |
-| Global v8 code coverage (70% threshold)                       | Statements `81.57%`, Branches `71.59%`, Functions `81.19%`, Lines `83.94%`                                |
+| Automated tests (Vitest + Supertest + Testing Library)        | `33` test files, `116` tests passing                                                                      |
+| Global v8 code coverage (70% threshold)                       | Statements `81.73%`, Branches `71.77%`, Functions `81.53%`, Lines `84.08%`                                |
 | Production dependency audit (`npm audit --omit=dev`)          | `0` vulnerabilities across `268` packages (`4` moderate dev-only in `vite-plugin-pwa`)                    |
 | 10,000-issue map benchmark (`map.test.ts`, in-memory MongoDB) | `GET /issues/map zoom=5`: `61ms`; `zoom=13` (capped 100): `33ms`; `GET /issues/nearby`: `9ms`             |
 | Concurrent load smoke (`loadSmoke.ts`, 500 seeded issues)     | `20` concurrency, `600` reqs, `0` errors, **`300.9 RPS`**, `p50: 65.1ms`, **`p95: 97.8ms`**, `p99: 144ms` |

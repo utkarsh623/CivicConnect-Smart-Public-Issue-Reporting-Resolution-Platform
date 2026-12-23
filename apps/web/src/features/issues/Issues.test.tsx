@@ -291,15 +291,20 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
 
     const view = renderAt('/report');
     fireEvent.click(await screen.findByRole('button', { name: /3\. details & submit/i }));
+    expect(screen.getByRole('button', { name: /2\. Location pin/i })).toHaveFocus();
     expect(screen.getByLabelText(/longitude/i)).toHaveValue('');
     expect(screen.getByLabelText(/latitude/i)).toHaveValue('');
-    expect(
-      screen
-        .getAllByRole('alert')
-        .some((alert) => alert.textContent?.includes('Choose a location')),
-    ).toBe(true);
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a location');
     expect(screen.queryByLabelText(/short issue summary/i)).toBeNull();
     fireEvent.change(screen.getByLabelText(/jump to city/i), { target: { value: 'Mumbai' } });
+    fireEvent.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByRole('button', { name: /3\. Details & Submit/i })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByLabelText(/jump to city/i)).toHaveValue('Mumbai');
+    fireEvent.change(screen.getByLabelText(/longitude/i), { target: { value: '72.89' } });
+    expect(screen.getByLabelText(/jump to city/i)).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: /Mumbai \(Listed Only\)/i }));
+    expect(screen.getByLabelText(/jump to city/i)).toHaveValue('Mumbai');
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
 
     fireEvent.change(screen.getByLabelText(/short issue summary/i), {

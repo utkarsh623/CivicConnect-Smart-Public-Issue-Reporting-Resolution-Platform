@@ -23,7 +23,7 @@ export function HomePage() {
 
   return (
     <div className="space-y-8">
-      <section className="grid items-center gap-7 rounded-2xl bg-teal-950 p-6 text-white sm:p-9 lg:grid-cols-[1.5fr_1fr] lg:gap-12">
+      <section className="grid grid-cols-1 items-center gap-6 rounded-2xl bg-teal-950 p-4 text-white min-[380px]:p-6 sm:p-9 lg:grid-cols-[1.5fr_1fr] lg:gap-12">
         <div>
           <h1 className="max-w-xl text-3xl font-bold tracking-tight text-balance sm:text-4xl">
             {t('home.heroTitle')}
@@ -48,7 +48,7 @@ export function HomePage() {
         </div>
         <form
           role="search"
-          className="rounded-xl border border-teal-700 bg-teal-900/60 p-5"
+          className="min-w-0 rounded-xl border border-teal-700 bg-teal-900/60 p-3 min-[380px]:p-5"
           onSubmit={(event) => {
             event.preventDefault();
             const query = new FormData(event.currentTarget).get('q');

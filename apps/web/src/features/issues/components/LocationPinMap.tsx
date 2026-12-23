@@ -7,6 +7,7 @@ import {
   INDIA_DEFAULT_CENTER,
   isWebGLSupported,
   MAP_ATTRIBUTION,
+  MAP_ATTRIBUTION_OPTIONS,
   MAP_STYLE_URL,
 } from '../lib/mapConfig';
 
@@ -43,7 +44,7 @@ export function LocationPinMap({
       attributionControl: false,
     });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-    map.addControl(new AttributionControl({ customAttribution: MAP_ATTRIBUTION }), 'bottom-right');
+    map.addControl(new AttributionControl(MAP_ATTRIBUTION_OPTIONS), 'bottom-right');
 
     const marker = new Marker({ color: '#0f766e', draggable: true }).setLngLat([lng, lat]);
     if (selected) marker.addTo(map);

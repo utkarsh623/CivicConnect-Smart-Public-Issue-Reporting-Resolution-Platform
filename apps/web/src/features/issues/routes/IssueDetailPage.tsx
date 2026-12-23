@@ -279,20 +279,23 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
             <p className="flex items-start gap-1.5">
               <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {[
-                  issue.address.locality,
-                  issue.address.city,
-                  issue.address.district,
-                  issue.address.state,
-                  issue.address.pincode,
-                ]
+                {Array.from(
+                  new Set([
+                    issue.address.locality,
+                    issue.address.city,
+                    issue.address.district,
+                    issue.address.state,
+                    issue.address.pincode,
+                  ]),
+                )
                   .filter(Boolean)
                   .join(', ') ||
                   `${issue.location.coordinates[0]}, ${issue.location.coordinates[1]}`}
               </span>
             </p>
             <p>
-              <strong>{t('issues.locationSourceLabel')}:</strong> {issue.locationSource}
+              <strong>{t('issues.locationSourceLabel')}:</strong>{' '}
+              {issue.locationSource === 'GPS' ? 'GPS' : t('issues.manualPin')}
               {issue.locationAccuracyM !== null ? ` (±${issue.locationAccuracyM}m)` : ''}
             </p>
             <p className="flex items-start gap-1.5">

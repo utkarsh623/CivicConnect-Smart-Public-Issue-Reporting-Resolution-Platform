@@ -1,7 +1,7 @@
-import { Globe, Moon, PhoneCall, ShieldAlert, Sun } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Globe, Menu, Moon, PhoneCall, ShieldAlert, Sun, X } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NavLink } from 'react-router-dom';
+import { NavLink, NavigationType, useLocation, useNavigationType } from 'react-router-dom';
 import type { PublicUser } from '@civicconnect/shared';
 import { setAppLanguage } from '../../lib/i18n';
 import { useTheme } from '../../lib/theme';
@@ -20,6 +20,18 @@ export function AppShell({
   const { t, i18n } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const isHindi = i18n.language === 'hi';
+  const [menuOpen, setMenuOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const { pathname } = useLocation();
+  const navigation = useNavigationType();
+  const previousPath = useRef(pathname);
+
+  useLayoutEffect(() => {
+    if (previousPath.current !== pathname && navigation === NavigationType.Push) {
+      document.documentElement.scrollTo?.({ top: 0, behavior: 'instant' });
+    }
+    previousPath.current = pathname;
+  }, [pathname, navigation]);
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
@@ -63,19 +75,54 @@ export function AppShell({
         </div>
       </div>
 
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <img src="/icons/icon.svg" alt="" className="h-9 w-9 rounded-lg" />
-            <div>
-              <span className="block text-lg font-bold tracking-tight">{t('app.name')}</span>
-              <span className="block text-xs text-slate-600 dark:text-slate-400">
+      <header
+        className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && menuOpen) {
+            setMenuOpen(false);
+            toggle.current?.focus();
+          }
+        }}
+      >
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4 lg:gap-4 lg:py-3">
+          <NavLink
+            to="/"
+            aria-label={t('app.name')}
+            onClick={() => setMenuOpen(false)}
+            className="flex min-w-0 items-center gap-2 rounded-lg max-lg:mr-auto max-lg:flex-1 lg:gap-3"
+          >
+            <img
+              src="/icons/icon.svg"
+              alt=""
+              className={`size-8 shrink-0 rounded-lg sm:size-9 ${user ? '' : 'max-[380px]:hidden'}`}
+            />
+            <div className={user ? 'min-w-0 max-[440px]:hidden' : 'min-w-0'}>
+              <span className="block truncate font-bold tracking-tight sm:text-lg">
+                <span className="sm:hidden">CivicConnect</span>
+                <span className="hidden sm:inline">{t('app.name')}</span>
+              </span>
+              <span className="hidden text-xs text-slate-600 sm:block dark:text-slate-400">
                 {t('app.tagline')}
               </span>
             </div>
-          </div>
-
-          <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-1">
+          </NavLink>
+          <button
+            ref={toggle}
+            type="button"
+            aria-label={menuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
+            aria-expanded={menuOpen}
+            aria-controls="main-navigation"
+            onClick={() => setMenuOpen((open) => !open)}
+            className="order-2 grid size-11 place-items-center rounded-lg bg-teal-700 text-white lg:hidden"
+          >
+            {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          </button>
+          <nav
+            id="main-navigation"
+            aria-label={t('nav.main')}
+            onClick={() => setMenuOpen(false)}
+            className={`${menuOpen ? 'grid' : 'hidden'} order-3 w-full grid-cols-2 gap-1 border-t border-slate-200 pt-2 lg:order-none lg:flex lg:w-auto lg:flex-wrap lg:items-center lg:border-0 lg:pt-0 dark:border-slate-800`}
+          >
             <NavLink to="/" end className={navLinkClass}>
               {t('nav.home')}
             </NavLink>
@@ -141,7 +188,7 @@ export function AppShell({
             )}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             {notificationSlot}
             <button
               type="button"
@@ -149,7 +196,7 @@ export function AppShell({
               aria-label={isHindi ? 'Switch language to English' : 'Switch language to Hindi'}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
             >
-              <Globe className="h-4 w-4" aria-hidden="true" />
+              <Globe className="hidden h-4 w-4 sm:block" aria-hidden="true" />
               <span>{isHindi ? t('nav.switchToEnglish') : t('nav.switchToHindi')}</span>
             </button>
 
@@ -162,12 +209,12 @@ export function AppShell({
               {theme === 'dark' ? (
                 <>
                   <Sun className="h-4 w-4" aria-hidden="true" />
-                  <span>{t('nav.themeLight')}</span>
+                  <span className="hidden sm:inline">{t('nav.themeLight')}</span>
                 </>
               ) : (
                 <>
                   <Moon className="h-4 w-4" aria-hidden="true" />
-                  <span>{t('nav.themeDark')}</span>
+                  <span className="hidden sm:inline">{t('nav.themeDark')}</span>
                 </>
               )}
             </button>
@@ -175,7 +222,7 @@ export function AppShell({
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:py-8">
         {children}
       </main>
 

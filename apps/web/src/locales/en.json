@@ -5,10 +5,13 @@
     "skipToContent": "Skip to main content"
   },
   "banners": {
-    "emergency": "Emergency? Call 112 (India national emergency helpline) — do not wait for app triage.",
-    "independent": "Independent platform notice: CivicConnect is not an official government service. Official resolution tracking applies only where a local authority has onboarded."
+    "emergency": "Emergency in India? Call 112 now.",
+    "independent": "CivicConnect is not an official government service. Official tracking is available only where local authorities participate."
   },
   "nav": {
+    "main": "Main navigation",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
     "home": "Home",
     "explore": "Explore Issues",
     "publicIssues": "Public Reports",
@@ -179,6 +182,8 @@
     "REOPENED": "Reopened"
   },
   "issues": {
+    "manualPin": "Manual pin",
+    "stepsLabel": "Report workflow steps",
     "locationRequired": "Choose a location in India using GPS, the map, a city, or valid coordinates.",
     "coverageFailed": "Coverage could not be checked. We’ll try again when you submit.",
     "saveFailed": "Your browser could not save this draft. Keep this page open until you submit.",

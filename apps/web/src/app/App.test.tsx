@@ -134,6 +134,25 @@ describe('CivicConnect Web Phase 1 shell', () => {
     );
   });
 
+  it('closes the mobile menu on Escape and link selection', async () => {
+    renderAt('/');
+    const menu = screen.getByRole('button', { name: 'Open menu' });
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(menu);
+    expect(menu).toHaveAccessibleName('Close menu');
+    expect(menu).toHaveAttribute('aria-expanded', 'true');
+    const about = screen.getByRole('link', { name: 'About & Privacy' });
+    fireEvent.keyDown(about, { key: 'Escape' });
+    expect(menu).toHaveFocus();
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(menu);
+    fireEvent.click(about);
+    expect(menu).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      await screen.findByRole('heading', { name: /about, transparency/i }),
+    ).toBeInTheDocument();
+  });
+
   it('switches language between English and Hindi and toggles dark theme', async () => {
     renderAt('/');
 
