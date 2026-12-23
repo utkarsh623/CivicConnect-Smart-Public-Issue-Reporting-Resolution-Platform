@@ -1,42 +1,44 @@
-# Render Blueprint for CivicConnect (Option A: Managed Hosting)
-# Docs: https://render.com/docs/blueprint-spec
-# IMPORTANT (Cookies & CSRF): SameSite=Lax cookies require either:
-#   1. A custom parent domain (e.g. app.example.in + api.example.in with COOKIE_DOMAIN=.example.in), OR
-#   2. A reverse proxy serving /api/* and /api/socket.io/* from the same origin as the web app (see infra/caddy/Caddyfile).
-# Raw *.onrender.com domains sit on the Public Suffix List, so cross-subdomain cookies will NOT be sent.
+# Free demo entry point for the codex/render-free branch only.
+# Keep the app on main. Do not merge this file into the paid production Blueprint.
 services:
   - type: web
-    name: civicconnect-api
-    runtime: docker
-    dockerfilePath: ./infra/docker/api.Dockerfile
-    dockerContext: .
+    name: civicconnect-demo
+    runtime: node
+    branch: main
+    plan: free
     region: singapore
-    plan: starter
+    autoDeployTrigger: 'off'
+    buildCommand: HUSKY=0 MONGOMS_DISABLE_POSTINSTALL=1 npm ci --include=dev && npm run build
+    startCommand: node apps/api/dist/server.js
     healthCheckPath: /ready
-    autoDeploy: true
     envVars:
+      - key: NODE_VERSION
+        value: '24.18.0'
       - key: NODE_ENV
         value: production
-      - key: API_PORT
-        value: '4000'
-      - key: PORT
-        value: '4000'
+      - key: SERVE_WEB
+        value: 'true'
       - key: TRUST_PROXY
         value: '1'
-      - key: LOG_LEVEL
-        value: info
-      - key: APP_ORIGIN
-        sync: false
-      - key: CORS_ORIGINS
-        sync: false
-      - key: COOKIE_DOMAIN
-        sync: false
       - key: COOKIE_SECURE
         value: 'true'
+      - key: APP_ORIGIN
+        fromService:
+          type: web
+          name: civicconnect-demo
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: CORS_ORIGINS
+        fromService:
+          type: web
+          name: civicconnect-demo
+          envVarKey: RENDER_EXTERNAL_URL
       - key: MONGO_URI
         sync: false
       - key: REDIS_URL
-        sync: false
+        fromService:
+          type: keyvalue
+          name: civicconnect-demo-cache
+          property: connectionString
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -45,61 +47,21 @@ services:
         generateValue: true
       - key: METRICS_AUTH_TOKEN
         generateValue: true
-      - key: S3_ENDPOINT
-        sync: false
-      - key: S3_BUCKET
-        sync: false
-      - key: S3_ACCESS_KEY_ID
-        sync: false
-      - key: S3_SECRET_ACCESS_KEY
-        sync: false
-      - key: S3_PUBLIC_BASE_URL
-        sync: false
+      # Use a relay supporting STARTTLS on 2525. Render Free blocks 25, 465 and 587.
+      - key: SMTP_PORT
+        value: '2525'
       - key: SMTP_HOST
         sync: false
-      - key: SMTP_PORT
-        value: '587'
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASS
         sync: false
       - key: EMAIL_FROM
         sync: false
-      - key: SENTRY_DSN
-        sync: false
-      # Keep CAPTCHA_PROVIDER=none on staging until both CAPTCHA_SECRET_KEY and VITE_TURNSTILE_SITE_KEY are configured
-      - key: CAPTCHA_PROVIDER
-        value: turnstile
-      - key: CAPTCHA_SECRET_KEY
-        sync: false
-      - key: SECURITY_CONTACT_EMAIL
-        sync: false
 
-  - type: web
-    name: civicconnect-web
-    runtime: static
-    buildCommand: npm ci && npm run build --workspace=@civicconnect/shared && npm run build --workspace=@civicconnect/web
-    staticPublishPath: ./apps/web/dist
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    headers:
-      - path: /*
-        name: X-Content-Type-Options
-        value: nosniff
-      - path: /*
-        name: X-Frame-Options
-        value: DENY
-      - path: /*
-        name: Referrer-Policy
-        value: strict-origin-when-cross-origin
-    envVars:
-      - key: VITE_API_BASE_URL
-        sync: false
-      - key: VITE_MAP_TILE_STYLE_URL
-        value: https://tiles.openfreemap.org/styles/liberty
-      - key: VITE_SENTRY_DSN
-        sync: false
-      - key: VITE_TURNSTILE_SITE_KEY
-        sync: false
+  - type: keyvalue
+    name: civicconnect-demo-cache
+    plan: free
+    region: singapore
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
