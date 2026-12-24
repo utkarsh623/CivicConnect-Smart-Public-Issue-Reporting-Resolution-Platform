@@ -14,7 +14,13 @@ The check loads the web bundle and seeded reports, checks protected Prometheus m
 
 The smoke run also registers a synthetic citizen through the local HTTP API. It reads the verification link from MemoryMailer, checks the actual loopback origin, verifies the account and retrieves a newly submitted report. It uses fresh single-use test challenges and checks rejection of missing, invalid and reused values. No external verification request or message leaves the staging process. The interactive staging server does not use this test verifier.
 
-The simulated checks do not establish browser behavior with a live Turnstile widget. Rehearse offline submission and reconnect with a separate staging widget before public release.
+## Browser and rollback rehearsal
+
+Run `npm run staging:browser` with Chrome installed. This builds a separate staging-browser bundle with [Cloudflare public test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/). The loopback API verifies the test responses with Cloudflare. Never deploy the test bundle or use test keys for real users. Only synthetic accounts are registered. A fresh browser context at 1366 and 375 CSS pixels checks the verification link in another tab, the original verified badge, offline submission, reconnect, queued submission, tracking link, reload and timeline width. This tests online/offline transitions within a running browser. It does not test a service worker cold start, a physical phone or production challenges.
+
+The staging-rehearsal workflow runs on pushes to codex/staging-browser-qa or manual dispatch. It uses a temporary runner, local Redis and disposable MongoDB without deployment credentials. The last step switches that runner to reviewed revision 62ea3fc, reinstalls dependencies and repeats baseline smoke tests even if the candidate failed. It never rolls back Render, migrations or live user data. Review both candidate and baseline job logs.
+
+Run `node --test scripts/monitor-demo.test.mjs` to simulate downtime, deliver a sanitized alert to a temporary HTTP receiver on loopback, and check recovery without a duplicate alert. The actual monitor writes a GitHub Actions error annotation on persistent failure. External delivery is disabled.
 
 ## Restore drill
 

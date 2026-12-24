@@ -91,7 +91,12 @@ export function TurnstileWidget({ siteKey, resetKey = 0, onTokenChange }: Turnst
 
     void loadTurnstileScript()
       .then(() => {
-        if (cancelled || !containerRef.current || !window.turnstile) return;
+        if (cancelled || !containerRef.current) return;
+        if (!window.turnstile) {
+          // A loaded script without the API cannot fire another load event on retry.
+          document.getElementById(TURNSTILE_SCRIPT_ID)?.remove();
+          throw new Error('Turnstile API unavailable');
+        }
         setLoadError(false);
         const id = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,

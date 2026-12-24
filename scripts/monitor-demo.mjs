@@ -38,20 +38,27 @@ export async function checkDemo(request = globalThis.fetch) {
   return Math.round(performance.now() - started);
 }
 
-if (import.meta.main) {
+export async function monitor({
+  probe = checkDemo,
+  wait = delay,
+  notify = (message) => console.error('::error::' + message),
+} = {}) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const ms = await checkDemo();
-      console.log(
-        'API, MongoDB, Redis, frontend and metrics access checks passed in ' + ms + ' ms.',
-      );
-      break;
+      return await probe();
     } catch {
-      // Avoid forwarding remote response bodies to public logs.
-      if (attempt === 2)
-        throw new Error('Demo check failed twice. Review Render health and deployment events.');
-      console.warn('First check failed. Retrying after 15 seconds.');
-      await delay(15000);
+      // Never relay remote response bodies, URLs or exception details.
+      if (attempt === 2) {
+        const message =
+          'CivicConnect health check failed twice. Review Render health and deployment events.';
+        await notify(message);
+        throw new Error(message);
+      }
+      await wait(15000);
     }
   }
+}
+if (import.meta.main) {
+  const ms = await monitor();
+  console.log('API, MongoDB, Redis, frontend and metrics access checks passed in ' + ms + ' ms.');
 }

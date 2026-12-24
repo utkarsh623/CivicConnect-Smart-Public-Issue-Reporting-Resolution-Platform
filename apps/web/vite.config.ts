@@ -5,13 +5,14 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => ({
-  ...(mode === 'staging'
+  ...(mode === 'staging' || mode === 'staging-browser'
     ? {
         envDir: false,
         define: {
           'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api/v1'),
           'import.meta.env.VITE_SENTRY_DSN': 'undefined',
-          'import.meta.env.VITE_TURNSTILE_SITE_KEY': 'undefined',
+          'import.meta.env.VITE_TURNSTILE_SITE_KEY':
+            mode === 'staging-browser' ? JSON.stringify('1x00000000000000000000AA') : 'undefined',
         },
       }
     : {}),
@@ -51,7 +52,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
-    outDir: mode === 'staging' ? 'build/staging' : 'dist',
+    outDir: mode === 'staging' || mode === 'staging-browser' ? 'build/' + mode : 'dist',
     // maplibre-gl (~1 MB raw / ~269 kB gzip) is already isolated behind lazy route imports
     chunkSizeWarningLimit: 1100,
   },

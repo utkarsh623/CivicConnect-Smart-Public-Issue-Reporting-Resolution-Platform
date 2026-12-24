@@ -12,10 +12,25 @@ import {
 
 afterEach(() => {
   cleanup();
+  document.getElementById('cf-turnstile-script')?.remove();
   delete window.turnstile;
 });
 
 describe('TurnstileWidget', () => {
+  it('offers a fresh script if load completes without the widget API', async () => {
+    const change = vi.fn();
+    render(<TurnstileWidget siteKey="example" onTokenChange={change} />);
+    const first = document.getElementById('cf-turnstile-script')!;
+    fireEvent.load(first);
+    const retry = await screen.findByRole('button');
+    expect(change).toHaveBeenLastCalledWith(null);
+    fireEvent.click(retry);
+    const second = document.getElementById('cf-turnstile-script')!;
+    expect(second).not.toBe(first);
+    window.turnstile = { render: vi.fn(() => 'widget'), remove: vi.fn(), reset: vi.fn() };
+    fireEvent.load(second);
+    await waitFor(() => expect(window.turnstile?.render).toHaveBeenCalledOnce());
+  });
   it('retries a failed script without submitting the form', async () => {
     const submit = vi.fn();
     render(

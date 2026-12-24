@@ -14,7 +14,8 @@ import { seedSyntheticIssues } from './seedIssuesService.js';
 // Never load server.ts, .env, production services or background notification jobs.
 const secret = () => randomBytes(32).toString('hex');
 const smoke = process.argv.includes('--smoke');
-const port = smoke ? 0 : 4174;
+const browser = process.argv.includes('--browser');
+const port = smoke || browser ? 0 : 4174;
 const host = '127.0.0.1';
 const challenges = new Set([secret(), secret()]);
 const metricsAuthToken = secret();
@@ -38,17 +39,44 @@ try {
   const app = createApp({
     nodeEnv: 'test',
     enableHttpLogs: false,
-    webDist: resolve(import.meta.dirname, '../../../web/build/staging'),
+    webDist: resolve(
+      import.meta.dirname,
+      '../../../web/build',
+      browser ? 'staging-browser' : 'staging',
+    ),
     mailer,
     metricsAuthToken,
     corsOrigins: [base],
     // Only the isolated smoke run uses synthetic single-use challenges.
-    captchaConfig: smoke
+    captchaConfig: browser
       ? {
           provider: 'turnstile',
-          verifyFn: (token) => Promise.resolve({ success: challenges.delete(token) }),
+          // Public Cloudflare test key, only for the disposable loopback process.
+          verifyFn: async (response) => {
+            const result = await fetch(
+              'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+              {
+                method: 'POST',
+                redirect: 'error',
+                signal: AbortSignal.timeout(10000),
+                body: new URLSearchParams({
+                  secret: '1x0000000000000000000000000000000AA',
+                  response,
+                }),
+              },
+            );
+            return {
+              success:
+                result.ok && ((await result.json()) as { success?: boolean }).success === true,
+            };
+          },
         }
-      : undefined,
+      : smoke
+        ? {
+            provider: 'turnstile',
+            verifyFn: (token) => Promise.resolve({ success: challenges.delete(token) }),
+          }
+        : undefined,
     authConfig: {
       jwtAccessSecret: secret(),
       jwtRefreshSecret: secret(),
@@ -83,7 +111,10 @@ try {
   assert.match(metrics, /civicconnect_http_request_duration_seconds_count\{[^}]*status_code="200"/);
   assert.equal(mailer.sent.length, 0);
   console.log('Staging UI, reports, metrics and access checks passed.', readiness.checks);
-  if (smoke) {
+  if (browser) {
+    const { runBrowserChecks } = await import('./stagingBrowser.js');
+    await runBrowserChecks(base, mailer);
+  } else if (smoke) {
     const [signup, submit] = [...challenges];
     assert(signup && submit);
     const jar = new Map<string, string>();
