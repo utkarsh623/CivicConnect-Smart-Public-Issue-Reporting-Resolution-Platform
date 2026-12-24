@@ -9,7 +9,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  lazy,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -45,9 +44,7 @@ import { OfflineReports } from '../components/OfflineReports';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
 import { INDIA_CITY_PRESETS } from '../lib/mapConfig';
 
-const LocationPinMap = lazy(() =>
-  import('../components/LocationPinMap').then((m) => ({ default: m.LocationPinMap })),
-);
+import { LazyLocationPinMap as LocationPinMap } from '../components/LazyLocationPinMap';
 import { compressIssueImage } from '../lib/imageCompress';
 import {
   clearDraft,

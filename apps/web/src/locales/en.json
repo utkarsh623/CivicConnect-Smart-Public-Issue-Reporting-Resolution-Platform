@@ -287,6 +287,7 @@
     "modeHeatLabel": "Hotspot density",
     "cappedNotice": "Showing top capped items — zoom in to inspect every pin",
     "loadingMap": "Loading interactive map...",
+    "pinLoadFailed": "The map couldn't load. Use GPS, choose a city or enter coordinates. To retry the map, reload this page.",
     "exploreMapLabel": "Interactive civic issues map",
     "pinPickerLabel": "Report location pin map",
     "pinPickerHint": "Click the map or drag the pin to place the exact issue location.",
