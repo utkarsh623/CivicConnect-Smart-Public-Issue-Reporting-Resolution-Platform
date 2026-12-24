@@ -2,6 +2,20 @@
 
 > The independent pilot is deployed. Public launch is still pending the unchecked items below. Local tests alone do not verify operational readiness.
 
+## Project status at a glance
+
+| Area            | Working today                                                                              | Remaining check                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Citizen reports | Create a report, add photos and a map pin, track progress and vote on community resolution | Rehearse a full submission and offline sync on staging with Turnstile enabled                                          |
+| Accounts        | Login, email verification, account sessions and role-based dashboards                      | Check a complete new signup and email link on isolated staging with a mail capture tool                                |
+| Administration  | National metrics, moderation and authority management are implemented                      | Chandigarh routing uses a [local test boundary](CHANDIGARH_PILOT.md). There is no confirmed official pilot partnership |
+| Hosting         | Render serves the app with MongoDB, Redis and persistent private R2 storage                | Confirm live backups, a restore to an isolated target, rollback and alert delivery                                     |
+| Public launch   | Independent platform disclosure and public policy pages are available                      | Finish policy review, support arrangements, provider capacity review and secret rotation checks                        |
+
+### Email verification checks
+
+After verification, a signed-in user should see the verified badge on the account page. A signed-out visitor should see a success message on the sign-in page. Returning to the original account tab should hide the resend button. Never paste a real verification link into logs or issue reports.
+
 ## Render pilot checks
 
 - [x] A synthetic image and thumbnail survived a Render restart and a subsequent deployment with matching SHA-256 digests. The private R2 bucket allows browser PUT requests from the pilot origin only. The app can still serve processed images to anyone with the image URL. Avoid uploading personal or sensitive evidence for tests.
@@ -20,13 +34,13 @@ If verification times out, compare the Render deployment commit with the intende
 
 - [x] **Honest "independent platform" disclosure visible on site, README and emails** — Active in `AppShell` banner, `HomePage`, `TermsPage`, `README.md`, and `renderNotificationEmail` HTML/text templates (alongside the **112** emergency banner).
 - [ ] **Privacy, Terms, Community Guidelines live; legal review done or risk explicitly accepted** — Draft bilingual pages (`/privacy`, `/terms`, `/community-guidelines`, `/accessibility`) and [PRIVACY.md](PRIVACY.md) are live in code; **formal legal review (DPDP Act 2023 + current Rules, grievance officer name/SLA, takedown timelines) is still pending before public launch**.
-- [ ] **Backups run and a restore was tested this month** — Automated logical parity drill (`apps/api/src/scripts/backupDrill.ts`) passed (`250` docs, `13ms` backup / `82ms` restore). **Live MongoDB Atlas continuous backup + staging restore test pending live Atlas credentials.**
+- [ ] **Backups and restore** — The isolated drill (`apps/api/src/scripts/backupDrill.ts`) restored 250 of 250 synthetic issues by count. Verify the live Atlas backup plan and rehearse a restore to an isolated target before launch.
 - [ ] **Alerts fire to a real channel (tested)** — Prometheus alert rules ([`infra/prometheus/alerts.yml`](../infra/prometheus/alerts.yml)) and Grafana dashboard ([`civicconnect-api.json`](../infra/grafana/provisioning/dashboards/civicconnect-api.json)) are provisioned. **Routing alerts to your real email/Telegram/Slack and confirming a test alert arrives is pending hosting setup.**
 - [ ] **Abuse controls** — Verify rate limits and the moderation queue in staging alongside the Turnstile submission tests. Confirm missing, expired and reused challenges are rejected.
 - [x] **Authorisation tests pass locally** — Vitest covers the six-role RBAC matrix, object access, workflow transitions, internal comment isolation, scoped analytics, and moderation permissions.
 - [ ] **Secrets rotated from any value used in development** — `.env` is gitignored and `render.yaml` generates fresh prod secrets via `generateValue: true`. **Confirm final rotation when provisioning staging/prod.**
 - [ ] **Tile provider key/limits and attribution verified** — OpenFreeMap Liberty attribution is rendered cleanly with zero `tile.openstreetmap.org` usage. **Verify production tile SLA/fair-use limits or switch `VITE_MAP_TILE_STYLE_URL` to a keyed provider before high-traffic launch.**
-- [x] **Load smoke test passed at 3× expected pilot traffic (local baseline)** — `loadSmoke.ts` achieved `300.9 RPS`, `p95: 97.8ms`, `0` errors on 500 seeded issues locally. _(Re-run against staging once deployed.)_
+- [x] **Local load smoke test** — `loadSmoke.ts` completed 600 requests with 20 concurrent clients, 500 synthetic issues, zero errors and a 141.2 ms p95. Measure staging separately before estimating live capacity.
 - [ ] **Rollback rehearsed** — Procedure documented in [RUNBOOK.md](RUNBOOK.md#3-rollback) and wired into `.github/workflows/deploy.yml` smoke-check failure alert. **Rehearse once on Render staging.**
 - [ ] **Support/contact email monitored; vulnerability disclosure page live** — Set `SECURITY_CONTACT_EMAIL` to an inbox the project owner monitors. The API publishes `/.well-known/security.txt` when a contact is configured. The combined Render service and Caddy reverse proxy serve the API's file on the public origin. A separately hosted static frontend needs its own disclosure file on its public origin. Confirm the grievance contact separately.
 - [ ] **Analytics (privacy-respecting) and cookie/consent behaviour reviewed** — Explicit opt-in Terms/Privacy/18+ checkboxes and minimal HttpOnly session cookies implemented. **Confirm final cookie banner / consent language with legal counsel if adding third-party web analytics.**

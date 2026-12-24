@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import type { PublicUser } from '@civicconnect/shared';
 import { fetchMe, logoutRequest } from '../api/authApi';
 
@@ -12,6 +12,16 @@ interface AuthContextValue {
 }
 
 const AUTH_ME_KEY = ['auth', 'me'] as const;
+const VERIFIED_EVENT = 'civicconnect.emailVerifiedAt';
+
+export function notifyEmailVerified() {
+  try {
+    // Never share the email, token or session data between tabs.
+    localStorage.setItem(VERIFIED_EVENT, String(Date.now()));
+  } catch {
+    // Focus and visibility changes also refresh the session when storage is blocked.
+  }
+}
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -21,6 +31,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: fetchMe,
     retry: false,
   });
+
+  const waitingForEmail = meQuery.data?.isEmailVerified === false;
+  useEffect(() => {
+    if (!waitingForEmail) return;
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      void queryClient.refetchQueries(
+        { queryKey: AUTH_ME_KEY, exact: true },
+        { cancelRefetch: false },
+      );
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === VERIFIED_EVENT) refresh();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [queryClient, waitingForEmail]);
 
   const setUser = (user: PublicUser | null) => {
     // A pending /me request or cached account data must not outlive a sign-in change.
