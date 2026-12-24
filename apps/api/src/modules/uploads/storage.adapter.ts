@@ -26,7 +26,7 @@ export function createS3StorageAdapter(config: {
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
-  publicBaseUrl: string;
+  publicBaseUrl?: string | undefined;
   forcePathStyle: boolean;
 }): ObjectStorageAdapter {
   const client = new S3Client({
@@ -39,7 +39,7 @@ export function createS3StorageAdapter(config: {
     },
   });
 
-  const base = config.publicBaseUrl.replace(/\/+$/, '');
+  const base = config.publicBaseUrl?.replace(/\/+$/, '');
 
   return {
     isLocalMemory: false,
@@ -93,7 +93,7 @@ export function createS3StorageAdapter(config: {
     },
 
     getPublicUrl(objectKey) {
-      return `${base}/${objectKey}`;
+      return base ? `${base}/${objectKey}` : `/api/v1/uploads/objects/${objectKey}`;
     },
   };
 }

@@ -11,6 +11,7 @@ import { seedIndiaGeoAndDemoAuthorities } from '../../scripts/seedService.js';
 import { AuthorityModel } from '../authorities/authority.model.js';
 import { DepartmentModel } from '../authorities/department.model.js';
 import { GeoUnitModel } from '../geo/geoUnit.model.js';
+import { createMemoryStorageAdapter } from '../uploads/storage.adapter.js';
 import { UserModel } from '../users/user.model.js';
 import { CounterModel } from './counter.model.js';
 import { IssueModel } from './issue.model.js';
@@ -128,9 +129,9 @@ describe('Phase 4 Signed Uploads, EXIF Stripping & Issue Reporting APIs', () => 
       .send({ contentType: 'image/jpeg', sizeBytes: 50_000 });
     expect(signRes.status).toBe(200);
     const { objectKey, uploadUrl } = signRes.body as { objectKey: string; uploadUrl: string };
-    expect(objectKey.startsWith(`issues/${new Date().getUTCFullYear()}/${verifiedA.userId}/`)).toBe(
-      true,
-    );
+    expect(
+      objectKey.startsWith(`pending/issues/${new Date().getUTCFullYear()}/${verifiedA.userId}/`),
+    ).toBe(true);
 
     // Tampered signature must fail
     const badPut = await request(app)
@@ -164,6 +165,7 @@ describe('Phase 4 Signed Uploads, EXIF Stripping & Issue Reporting APIs', () => 
       .set('Content-Type', 'image/jpeg')
       .send(exifJpeg);
     expect(putRes.status).toBe(200);
+    await request(app).get(`/api/v1/uploads/objects/${objectKey}`).expect(404);
 
     // Another user cannot verify someone else's objectKey (IDOR / prefix check)
     const hijackVerify = await request(app)
@@ -185,6 +187,7 @@ describe('Phase 4 Signed Uploads, EXIF Stripping & Issue Reporting APIs', () => 
     };
     expect(image.exifPresent).toBe(true);
     expect(image.objectKey.endsWith('.webp')).toBe(true);
+    expect(image.objectKey).toBe(objectKey.replace(/^pending\//, '').replace(/\.jpg$/, '.webp'));
 
     const imgGet = await request(app).get(image.url);
     expect(imgGet.status).toBe(200);
@@ -223,6 +226,28 @@ describe('Phase 4 Signed Uploads, EXIF Stripping & Issue Reporting APIs', () => 
 
     const deletedRaw = await request(app).get(`/api/v1/uploads/objects/${spoofBody.objectKey}`);
     expect(deletedRaw.status).toBe(404);
+  });
+
+  it('serves processed photos from a private storage adapter across app instances', async () => {
+    const backingStore = createMemoryStorageAdapter('test-only-key');
+    const storage = { ...backingStore, isLocalMemory: false };
+    const key = 'issues/2026/test-user/test-photo.webp';
+    const photo = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: 'white' },
+    })
+      .webp()
+      .toBuffer();
+    await storage.putObject(`pending/${key}`, photo, 'image/webp');
+    await storage.putObject(key, photo, 'image/webp');
+
+    const app = createApp({ enableHttpLogs: false, mailer, storage });
+    const restartedApp = createApp({ enableHttpLogs: false, mailer, storage });
+    await request(app)
+      .get(storage.getPublicUrl(`pending/${key}`))
+      .expect(404);
+    const served = await request(restartedApp).get(storage.getPublicUrl(key)).expect(200);
+    expect(served.headers['content-type']).toBe('image/webp');
+    expect(served.body).toEqual(photo);
   });
 
   it('creates issues with sequential publicIds, geo-routing, privacy projection, and owner views', async () => {

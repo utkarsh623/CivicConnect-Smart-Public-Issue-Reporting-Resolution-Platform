@@ -61,6 +61,17 @@ describe('API env config validation', () => {
     expect(withEmptyS3.S3_BUCKET).toBe('civicconnect-media');
 
     expect(() => loadEnv({ ...validEnv, S3_ENDPOINT: 'not-a-url' })).toThrow(/S3_ENDPOINT/);
+    expect(() => loadEnv({ ...validEnv, S3_ENDPOINT: 'https://objects.example.invalid' })).toThrow(
+      /S3_ACCESS_KEY_ID.*S3_SECRET_ACCESS_KEY/,
+    );
+    expect(
+      loadEnv({
+        ...validEnv,
+        S3_ENDPOINT: 'https://objects.example.invalid',
+        S3_ACCESS_KEY_ID: 'test-key',
+        S3_SECRET_ACCESS_KEY: 'test-secret',
+      }).S3_PUBLIC_BASE_URL,
+    ).toBeUndefined();
   });
 
   it('requires a Turnstile secret when enabled and accepts an empty optional security contact', () => {

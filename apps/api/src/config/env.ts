@@ -111,6 +111,22 @@ const validatedEnvSchema = envSchema.superRefine((env, ctx) => {
       message: 'Required when CAPTCHA_PROVIDER is turnstile',
     });
   }
+  if (
+    env.S3_ENDPOINT ||
+    env.S3_ACCESS_KEY_ID ||
+    env.S3_SECRET_ACCESS_KEY ||
+    env.S3_PUBLIC_BASE_URL
+  ) {
+    for (const key of ['S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) {
+      if (!env[key]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: 'Required when S3 storage is configured',
+        });
+      }
+    }
+  }
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

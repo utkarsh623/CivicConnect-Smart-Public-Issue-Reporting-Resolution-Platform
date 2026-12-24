@@ -36,3 +36,10 @@ Registration sends a verification link. Use a test inbox you control. The app re
 ## Limits
 
 [Render Free](https://render.com/docs/free) shares usage quotas across the workspace and sleeps after 15 idle minutes. Background tasks pause during sleep. Free Key Value can lose queued jobs on restart. Without external object storage, photos are held in memory and disappear on restart or sleep. Use only disposable test data. CAPTCHA and persistent uploads need separate setup before any public launch.
+
+## Connect a private R2 bucket for persistent photos
+
+1. Choose a private bucket for CivicConnect and a separate bucket for staging. Keep public access disabled. An approved, bucket-scoped Object Read & Write credential covers upload verification and cleanup. [R2 API token setup](https://developers.cloudflare.com/r2/api/tokens/)
+2. Set the bucket CORS origin to the exact CivicConnect web URL, allow `PUT` and allow the `Content-Type` header. Use the staging origin for the staging bucket. [R2 CORS for presigned uploads](https://developers.cloudflare.com/r2/buckets/cors/#use-cors-with-a-presigned-url)
+3. Set `S3_ENDPOINT` to the account's R2 S3 endpoint, `S3_REGION=auto`, `S3_BUCKET` to the bucket name and `S3_FORCE_PATH_STYLE=true`. Store `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in the Render API service environment. Keep `S3_PUBLIC_BASE_URL` unset on this same-origin deployment so the app serves processed images from its own API. [R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
+4. In staging, use an existing verified test account and upload a synthetic JPEG, PNG and WebP. Confirm that originals under `pending/issues/` cannot be fetched through the public API. Submit a synthetic report, check its processed WebP and thumbnail, then restart staging and reload the report to confirm both images persist. Previously lost in-memory uploads cannot be recovered by attaching a bucket.

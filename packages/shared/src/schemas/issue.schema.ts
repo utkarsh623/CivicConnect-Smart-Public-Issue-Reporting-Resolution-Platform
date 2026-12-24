@@ -40,7 +40,10 @@ export const verifyUploadSchema = z.object({
     .trim()
     .min(10)
     .max(240)
-    .regex(/^issues\/[a-zA-Z0-9/_-]+\.(jpg|jpeg|png|webp)$/, 'Invalid upload object key'),
+    .regex(
+      /^(?:pending\/)?issues\/[a-zA-Z0-9/_-]+\.(jpg|jpeg|png|webp)$/,
+      'Invalid upload object key',
+    ),
 });
 export type VerifyUploadInput = z.infer<typeof verifyUploadSchema>;
 

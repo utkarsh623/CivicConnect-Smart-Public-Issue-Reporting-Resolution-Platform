@@ -41,7 +41,7 @@ const mailer = createSmtpMailer({
 });
 
 const storage =
-  env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY && env.S3_PUBLIC_BASE_URL
+  env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY
     ? createS3StorageAdapter({
         endpoint: env.S3_ENDPOINT,
         region: env.S3_REGION,
