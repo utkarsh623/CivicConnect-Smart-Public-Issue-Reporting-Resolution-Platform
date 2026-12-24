@@ -16,7 +16,7 @@ const secret = () => randomBytes(32).toString('hex');
 const smoke = process.argv.includes('--smoke');
 const port = smoke ? 0 : 4174;
 const host = '127.0.0.1';
-const origin = 'http://' + host + ':' + port;
+const challenges = new Set([secret(), secret()]);
 const metricsAuthToken = secret();
 const mailer = new MemoryMailer();
 const redisPort = process.env.STAGING_REDIS_PORT;
@@ -30,28 +30,35 @@ try {
   if (redis) await connectRedis(redis);
   await seedIndiaGeoAndDemoAuthorities({ nodeEnv: 'test', includeDemoUsers: true });
   await seedSyntheticIssues({ nodeEnv: 'test', count: 25 });
+  server.listen(port, host);
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  const base = 'http://' + host + ':' + address.port;
   const app = createApp({
     nodeEnv: 'test',
     enableHttpLogs: false,
     webDist: resolve(import.meta.dirname, '../../../web/build/staging'),
     mailer,
     metricsAuthToken,
-    corsOrigins: [origin],
+    corsOrigins: [base],
+    // Only the isolated smoke run uses synthetic single-use challenges.
+    captchaConfig: smoke
+      ? {
+          provider: 'turnstile',
+          verifyFn: (token) => Promise.resolve({ success: challenges.delete(token) }),
+        }
+      : undefined,
     authConfig: {
       jwtAccessSecret: secret(),
       jwtRefreshSecret: secret(),
       csrfSecret: secret(),
-      appOrigin: origin,
+      appOrigin: base,
     },
     redisClient: redis,
     readinessCheckers: { checkRedis: () => pingRedis(redis) },
   });
   server.on('request', app);
-  server.listen(port, host);
-  await once(server, 'listening');
-  const address = server.address();
-  assert(address && typeof address !== 'string');
-  const base = 'http://' + host + ':' + address.port;
   const get = async (path: string, status = 200, headers?: Record<string, string>) => {
     const result = await fetch(base + path, {
       redirect: 'error',
@@ -77,6 +84,74 @@ try {
   assert.equal(mailer.sent.length, 0);
   console.log('Staging UI, reports, metrics and access checks passed.', readiness.checks);
   if (smoke) {
+    const [signup, submit] = [...challenges];
+    assert(signup && submit);
+    const jar = new Map<string, string>();
+    async function api(path: string, status: number, body?: object, challenge?: string) {
+      const headers = new Headers({ origin: base });
+      headers.set('cookie', Array.from(jar, ([key, value]) => key + '=' + value).join('; '));
+      if (challenge) headers.set('x-captcha-token', challenge);
+      if (body) {
+        headers.set('content-type', 'application/json');
+        headers.set('x-csrf-token', jar.get('cc_csrf') ?? '');
+      }
+      const response = await fetch(base + '/api/v1' + path, {
+        headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+        ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+      });
+      for (const cookie of response.headers.getSetCookie()) {
+        const pair = cookie.split(';')[0] ?? '';
+        const eq = pair.indexOf('=');
+        if (eq > 0) jar.set(pair.slice(0, eq), pair.slice(eq + 1));
+      }
+      assert.equal(response.status, status, path + ' returned ' + response.status);
+      return (await response.json()) as {
+        user?: { isEmailVerified: boolean };
+        error?: { code: string };
+        issue?: { publicId: string };
+      };
+    }
+    await api('/auth/csrf', 200);
+    const citizen = {
+      name: 'Staging Citizen',
+      email: 'smoke@example.invalid',
+      password: secret() + 'a7',
+      locale: 'en',
+      acceptTerms: true,
+      confirmAge18Plus: true,
+    };
+    assert.equal((await api('/auth/register', 400, citizen)).error?.code, 'CAPTCHA_FAILED');
+    assert.equal((await api('/auth/register', 201, citizen, signup)).user?.isEmailVerified, false);
+    assert.equal(mailer.sent.length, 1);
+    const link = mailer.sent[0]?.text.match(/https?:\/\/\S+/)?.[0];
+    assert(link);
+    const url = new URL(link);
+    assert(url.origin === base && url.pathname === '/verify-email');
+    const token = url.searchParams.get('token');
+    assert(token);
+    await api('/auth/verify-email', 200, { token });
+    assert.equal((await api('/auth/me', 200)).user?.isEmailVerified, true);
+    const report = {
+      title: 'Staging road test',
+      description: 'A broken section of road near the local park.',
+      category: 'ROADS_POTHOLES',
+      severity: 'HIGH',
+      coordinates: [76.804797, 30.758046],
+      locationSource: 'MANUAL_PIN',
+      address: {},
+      images: [],
+    };
+    for (const stale of [signup, 'expired']) {
+      assert.equal((await api('/issues', 400, report, stale)).error?.code, 'CAPTCHA_FAILED');
+    }
+    const id = (await api('/issues', 201, report, submit)).issue?.publicId;
+    assert(id);
+    assert.equal((await api('/issues/' + id, 200)).issue?.publicId, id);
+    console.log(
+      'Local signup, captured verification, simulated challenges and report retrieval passed.',
+    );
     await disconnectMongo();
     const failure = (await (await get('/ready', 503)).json()) as { checks: { mongo: string } };
     assert.equal(failure.checks.mongo, 'down');

@@ -7,9 +7,9 @@
 | Area            | Working today                                                                              | Remaining check                                                                                                        |
 | --------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | Citizen reports | Create a report, add photos and a map pin, track progress and vote on community resolution | Rehearse a full submission and offline sync on staging with Turnstile enabled                                          |
-| Accounts        | Login, email verification, account sessions and role-based dashboards                      | Check a complete new signup and email link on isolated staging with a mail capture tool                                |
+| Accounts        | Login, email verification, account sessions and role-based dashboards                      | Local API signup and captured verification link passed. Rehearse the browser flow with a staging widget                |
 | Administration  | National metrics, moderation and authority management are implemented                      | Chandigarh routing uses a [local test boundary](CHANDIGARH_PILOT.md). There is no confirmed official pilot partnership |
-| Hosting         | Render serves the app with MongoDB, Redis and persistent private R2 storage                | Confirm live backups, a restore to an isolated target, rollback and alert delivery                                     |
+| Hosting         | Render serves the app with MongoDB, Redis and persistent private R2 storage                | Windows backup and isolated restore passed. Rollback and alert delivery remain open                                    |
 | Public launch   | Independent platform disclosure and public policy pages are available                      | Finish policy review, support arrangements, provider capacity review and secret rotation checks                        |
 
 ### Email verification checks
@@ -24,7 +24,8 @@ See [isolated staging, restore and monitoring](STAGING.md) for commands, evidenc
 - [x] The public origin serves the report form, status, privacy, terms, accessibility, community guidelines, service worker and manifest. Unauthenticated metrics requests receive HTTP 403.
 - [ ] Confirm the monitored security contact. The pilot returned HTTP 404 for `/.well-known/security.txt` during the pre-launch check.
 - [x] The Render pilot has a dedicated Managed Turnstile widget restricted to the pilot hostname, with pre-clearance disabled. The frontend uses `VITE_TURNSTILE_SITE_KEY` at build time. Only the API uses `CAPTCHA_SECRET_KEY` and `CAPTCHA_PROVIDER=turnstile`. Rebuild the web app when changing the site key. Keep `APP_ORIGIN` aligned with the exact widget hostname.
-- [ ] Test successful registration, reporting and offline sync on staging using a separate widget, isolated data and a non-delivering mail transport.
+- [x] Exercise registration, memory-only verification, simulated single-use challenges, report creation and retrieval against temporary MongoDB.
+- [ ] Rehearse registration, reporting and offline sync in a browser using a separate staging Turnstile widget and isolated data.
 
 ### Verify a release
 
@@ -36,7 +37,8 @@ If verification times out, compare the Render deployment commit with the intende
 
 - [x] **Honest "independent platform" disclosure visible on site, README and emails** — Active in `AppShell` banner, `HomePage`, `TermsPage`, `README.md`, and `renderNotificationEmail` HTML/text templates (alongside the **112** emergency banner).
 - [ ] **Privacy, Terms, Community Guidelines live; legal review done or risk explicitly accepted** — Draft bilingual pages (`/privacy`, `/terms`, `/community-guidelines`, `/accessibility`) and [PRIVACY.md](PRIVACY.md) are live in code; **formal legal review (DPDP Act 2023 + current Rules, grievance officer name/SLA, takedown timelines) is still pending before public launch**.
-- [ ] **Live backups and restore** — The isolated BSON drill verifies 308 synthetic records and 29 index definitions across five populated collections. Verify Atlas backup availability and restore a real backup to a separate approved target before launch.
+- [x] **Encrypted export and isolated restore** — The Windows job restored an Atlas export to a disposable database. Collection, document and index totals matched the source. This check covered MongoDB only.
+- [ ] **Backup continuity** — The current job depends on the PC and Atlas network access. Check recent successful runs and rehearse recovery after device loss before public launch.
 - [ ] **Alerts fire to a real channel (tested)** — Prometheus alert rules ([`infra/prometheus/alerts.yml`](../infra/prometheus/alerts.yml)) and Grafana dashboard ([`civicconnect-api.json`](../infra/grafana/provisioning/dashboards/civicconnect-api.json)) are provisioned. **Routing alerts to your real email/Telegram/Slack and confirming a test alert arrives is pending hosting setup.**
 - [ ] **Abuse controls** — Verify rate limits and the moderation queue in staging alongside the Turnstile submission tests. Confirm missing, expired and reused challenges are rejected.
 - [x] **Authorisation tests pass locally** — Vitest covers the six-role RBAC matrix, object access, workflow transitions, internal comment isolation, scoped analytics, and moderation permissions.
