@@ -261,6 +261,35 @@ describe('CivicConnect Web Phase 1 shell', () => {
     expect(screen.getAllByText('Offline')).toHaveLength(2);
   });
 
+  it('requests a fresh page only on user retry of a failed route import', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const reload = vi.fn();
+    function MissingRoute(): never {
+      throw new TypeError('Failed to fetch dynamically imported module: /assets/old.js');
+    }
+    try {
+      render(
+        <AppProviders queryClient={createAppQueryClient()}>
+          <MissingRoute />
+        </AppProviders>,
+      );
+      vi.stubGlobal(
+        'window',
+        new Proxy(window, {
+          get(target, prop): unknown {
+            return prop === 'location' ? { reload } : Reflect.get(target, prop);
+          },
+        }),
+      );
+      expect(reload).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+      spy.mockRestore();
+    }
+  });
+
   it('catches render errors inside ErrorBoundary and supports reset', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     let shouldThrow = true;

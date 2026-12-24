@@ -1,6 +1,19 @@
 # CivicConnect Public Launch Checklist (Honest Audit)
 
-> Audited at the close of **Phase 11**. Items marked `[x]` are implemented and verified in the repository. Items marked `[ ]` require **your live hosting accounts, domain, legal counsel, or real pilot execution** before announcing a public launch.
+> The independent pilot is deployed. Public launch is still pending the unchecked items below. Local tests alone do not verify operational readiness.
+
+## Render pilot checks
+
+- [x] A synthetic image and thumbnail survived a Render restart and a subsequent deployment with matching SHA-256 digests. The private R2 bucket allows browser PUT requests from the pilot origin only. The app can still serve processed images to anyone with the image URL. Avoid uploading personal or sensitive evidence for tests.
+- [x] The public origin serves the report form, status, privacy, terms, accessibility, community guidelines, service worker and manifest. Unauthenticated metrics requests receive HTTP 403.
+- [ ] Confirm the monitored security contact. The pilot returned HTTP 404 for `/.well-known/security.txt` during the pre-launch check.
+- [ ] Configure and verify Turnstile on staging before enabling it for the pilot. Test registration and reporting with test accounts and a non-delivering mail transport.
+
+### Verify a release
+
+With Node 24, set `API_URL` to the bare HTTPS API origin and `EXPECTED_REVISION` to the full Git SHA intended for deployment. Run `node scripts/check-deploy.mjs`. The check makes GET requests only. It waits up to ten minutes for the Render revision, MongoDB and Redis to match expectations. A healthy previous revision does not count as success. For GitHub Actions, configure the corresponding staging or production API URL before enabling its deploy hook.
+
+If verification times out, compare the Render deployment commit with the intended commit and review build and runtime logs before considering rollback. Recheck the report map and existing test image after each storage or frontend change.
 
 ## Launch Readiness Items
 

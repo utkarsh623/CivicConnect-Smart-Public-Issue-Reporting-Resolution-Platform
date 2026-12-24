@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 
 describe('Serving the web build alongside the API', () => {
@@ -30,6 +30,22 @@ describe('Serving the web build alongside the API', () => {
       .get('/assets/app.js')
       .expect('Content-Type', /javascript/)
       .expect(200);
+  });
+
+  it('returns only validated deployment revisions and never caches readiness', async () => {
+    const app = createApp(options);
+    try {
+      vi.stubEnv('RENDER_GIT_COMMIT', 'a'.repeat(40));
+      await request(app)
+        .get('/ready')
+        .expect('Cache-Control', 'no-store')
+        .expect('X-CivicConnect-Revision', 'a'.repeat(40));
+      vi.stubEnv('RENDER_GIT_COMMIT', 'invalid');
+      const response = await request(app).get('/ready');
+      expect(response.headers['x-civicconnect-revision']).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('preserves API errors, health checks and missing file responses', async () => {
