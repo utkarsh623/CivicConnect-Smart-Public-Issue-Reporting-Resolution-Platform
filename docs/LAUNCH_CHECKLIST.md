@@ -18,6 +18,8 @@ After verification, a signed-in user should see the verified badge on the accoun
 
 ## Render pilot checks
 
+See [isolated staging, restore and monitoring](STAGING.md) for commands, evidence and limitations.
+
 - [x] A synthetic image and thumbnail survived a Render restart and a subsequent deployment with matching SHA-256 digests. The private R2 bucket allows browser PUT requests from the pilot origin only. The app can still serve processed images to anyone with the image URL. Avoid uploading personal or sensitive evidence for tests.
 - [x] The public origin serves the report form, status, privacy, terms, accessibility, community guidelines, service worker and manifest. Unauthenticated metrics requests receive HTTP 403.
 - [ ] Confirm the monitored security contact. The pilot returned HTTP 404 for `/.well-known/security.txt` during the pre-launch check.
@@ -34,7 +36,7 @@ If verification times out, compare the Render deployment commit with the intende
 
 - [x] **Honest "independent platform" disclosure visible on site, README and emails** — Active in `AppShell` banner, `HomePage`, `TermsPage`, `README.md`, and `renderNotificationEmail` HTML/text templates (alongside the **112** emergency banner).
 - [ ] **Privacy, Terms, Community Guidelines live; legal review done or risk explicitly accepted** — Draft bilingual pages (`/privacy`, `/terms`, `/community-guidelines`, `/accessibility`) and [PRIVACY.md](PRIVACY.md) are live in code; **formal legal review (DPDP Act 2023 + current Rules, grievance officer name/SLA, takedown timelines) is still pending before public launch**.
-- [ ] **Backups and restore** — The isolated drill (`apps/api/src/scripts/backupDrill.ts`) restored 250 of 250 synthetic issues by count. Verify the live Atlas backup plan and rehearse a restore to an isolated target before launch.
+- [ ] **Live backups and restore** — The isolated BSON drill verifies 308 synthetic records and 29 index definitions across five populated collections. Verify Atlas backup availability and restore a real backup to a separate approved target before launch.
 - [ ] **Alerts fire to a real channel (tested)** — Prometheus alert rules ([`infra/prometheus/alerts.yml`](../infra/prometheus/alerts.yml)) and Grafana dashboard ([`civicconnect-api.json`](../infra/grafana/provisioning/dashboards/civicconnect-api.json)) are provisioned. **Routing alerts to your real email/Telegram/Slack and confirming a test alert arrives is pending hosting setup.**
 - [ ] **Abuse controls** — Verify rate limits and the moderation queue in staging alongside the Turnstile submission tests. Confirm missing, expired and reused challenges are rejected.
 - [x] **Authorisation tests pass locally** — Vitest covers the six-role RBAC matrix, object access, workflow transitions, internal comment isolation, scoped analytics, and moderation permissions.

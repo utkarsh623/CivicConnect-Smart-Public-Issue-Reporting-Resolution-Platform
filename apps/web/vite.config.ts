@@ -4,7 +4,17 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  ...(mode === 'staging'
+    ? {
+        envDir: false,
+        define: {
+          'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api/v1'),
+          'import.meta.env.VITE_SENTRY_DSN': 'undefined',
+          'import.meta.env.VITE_TURNSTILE_SITE_KEY': 'undefined',
+        },
+      }
+    : {}),
   plugins: [
     react(),
     tailwindcss(),
@@ -41,6 +51,7 @@ export default defineConfig({
     },
   },
   build: {
+    outDir: mode === 'staging' ? 'build/staging' : 'dist',
     // maplibre-gl (~1 MB raw / ~269 kB gzip) is already isolated behind lazy route imports
     chunkSizeWarningLimit: 1100,
   },
@@ -71,4 +82,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

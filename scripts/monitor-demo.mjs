@@ -1,0 +1,57 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import console from 'node:console';
+import { performance } from 'node:perf_hooks';
+
+const origin = 'https://civicconnect-demo-b5yh.onrender.com';
+
+export async function checkDemo(request = globalThis.fetch) {
+  const started = performance.now();
+  const get = async (path, expected = 200) => {
+    const response = await request(origin + path, {
+      redirect: 'error',
+      cache: 'no-store',
+      signal: globalThis.AbortSignal.timeout(75000),
+    });
+    if (response.status !== expected) {
+      await response.body?.cancel();
+      throw new Error(path + ' returned HTTP ' + response.status);
+    }
+    return response;
+  };
+  const ready = await (await get('/ready')).json();
+  if (
+    ready?.service !== 'civicconnect-api' ||
+    ready.ok !== true ||
+    ready.checks?.mongo !== 'up' ||
+    ready.checks?.redis !== 'up'
+  ) {
+    throw new Error('Database or cache unavailable');
+  }
+  const html = await (await get('/report')).text();
+  const bundle = html.match(/src="(\/assets\/index-[\w-]+\.js)"/)?.[1];
+  if (!bundle || !html.includes('CivicConnect')) throw new Error('Missing CivicConnect frontend');
+  const asset = await get(bundle);
+  await asset.body?.cancel();
+  if (!asset.headers.get('content-type')?.includes('javascript'))
+    throw new Error('Invalid web bundle');
+  await (await get('/metrics', 403)).body?.cancel();
+  return Math.round(performance.now() - started);
+}
+
+if (import.meta.main) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const ms = await checkDemo();
+      console.log(
+        'API, MongoDB, Redis, frontend and metrics access checks passed in ' + ms + ' ms.',
+      );
+      break;
+    } catch {
+      // Avoid forwarding remote response bodies to public logs.
+      if (attempt === 2)
+        throw new Error('Demo check failed twice. Review Render health and deployment events.');
+      console.warn('First check failed. Retrying after 15 seconds.');
+      await delay(15000);
+    }
+  }
+}

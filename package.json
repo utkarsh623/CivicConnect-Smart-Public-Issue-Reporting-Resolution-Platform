@@ -13,6 +13,11 @@
     "packages/*"
   ],
   "scripts": {
+    "staging:build": "npm run build --workspace=@civicconnect/web -- --mode staging",
+    "staging": "npm run staging:build && tsx apps/api/src/scripts/staging.ts",
+    "staging:check": "tsx apps/api/src/scripts/staging.ts --smoke",
+    "backup:check": "tsx apps/api/src/scripts/backupDrill.ts",
+    "monitor:demo": "node scripts/monitor-demo.mjs",
     "pilot:chandigarh": "vitest run apps/api/src/modules/issues/workflow.test.ts -t Chandigarh --reporter=verbose",
     "dev:api": "npm run dev --workspace=@civicconnect/api",
     "dev:web": "npm run dev --workspace=@civicconnect/web",

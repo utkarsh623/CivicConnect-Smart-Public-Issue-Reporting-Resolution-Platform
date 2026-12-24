@@ -1,0 +1,30 @@
+name: Demo health
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/demo-monitor.yml'
+      - 'scripts/monitor-demo*.mjs'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test scripts/monitor-demo.test.mjs
+      - name: Check existing demo without credentials
+        run: node scripts/monitor-demo.mjs
+      - if: failure()
+        run: echo "::error::Demo monitoring failed. Check Render events and docs/RUNBOOK.md."
