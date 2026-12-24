@@ -1,0 +1,26 @@
+{
+  "stage": "LOCAL_REVIEW_ONLY",
+  "scope": {
+    "ward": 2,
+    "sectors": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    "officialGeometry": null,
+    "reuseTerms": null,
+    "participationConfirmed": false
+  },
+  "authority": {
+    "name": "CivicConnect Chandigarh Pilot",
+    "type": "OTHER",
+    "stateName": "Chandigarh",
+    "contactEmails": [],
+    "onboardingStatus": "INVITED",
+    "defaultSlaHours": 72
+  },
+  "departments": [
+    { "category": "ROADS_POTHOLES", "name": "Roads & Infrastructure", "hours": 72 },
+    { "category": "STREETLIGHTS", "name": "Street Lighting", "hours": 48 },
+    { "category": "WATER_SUPPLY", "name": "Water Supply", "hours": 24 },
+    { "category": "WASTE_SANITATION", "name": "Sanitation", "hours": 24 },
+    { "category": "DRAINAGE_SEWAGE", "name": "Drainage", "hours": 48 },
+    { "category": "PARKS_PUBLIC_SPACES", "name": "Parks & Public Spaces", "hours": 96 }
+  ]
+}

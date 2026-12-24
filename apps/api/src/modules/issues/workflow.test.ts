@@ -110,7 +110,7 @@ const teams: [IssueCategory, string, number][] = [
   ['PARKS_PUBLIC_SPACES', 'Parks & Public Spaces', 96],
 ];
 // Test-only fixture, loaded exclusively into this suite's MongoMemoryServer.
-async function setupPilot() {
+async function setupPilotAreas() {
   const data = JSON.parse(
     readFileSync(new URL('./chandigarh.fixture.json', import.meta.url), 'utf8'),
   ) as { region: unknown; city: unknown; ward: unknown; inside: [number, number][] };
@@ -134,6 +134,11 @@ async function setupPilot() {
     parentId = unit.id;
   }
   if (!parentId) throw new Error('Pilot ward missing');
+  return { parentId, data };
+}
+
+async function setupPilot() {
+  const { parentId, data } = await setupPilotAreas();
   const authority = await AuthorityModel.create({
     name: pilotName,
     type: 'OTHER',
@@ -207,6 +212,70 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
     };
   }
   const cities = ['Bengaluru', 'Chandigarh'];
+  it('Chandigarh onboards the review draft through the admin API without activating routing', async () => {
+    const draft = JSON.parse(
+      readFileSync(
+        new URL('../../../../../docs/chandigarh-onboarding.draft.json', import.meta.url),
+        'utf8',
+      ),
+    ) as {
+      stage: string;
+      authority: { name: string; onboardingStatus: string; contactEmails: string[] };
+      departments: { category: IssueCategory; name: string; hours: number }[];
+    };
+    expect(draft.stage).toBe('LOCAL_REVIEW_ONLY');
+    expect(draft.authority).toMatchObject({
+      name: pilotName,
+      onboardingStatus: 'INVITED',
+      contactEmails: [],
+      type: 'OTHER',
+    });
+    expect(draft.departments.map(({ category, name, hours }) => [category, name, hours])).toEqual(
+      teams,
+    );
+    const { parentId, data } = await setupPilotAreas();
+    const admin = await loginAs(app, {
+      name: 'Local Pilot Admin',
+      email: 'local-admin@example.invalid',
+      role: 'SUPER_ADMIN',
+    });
+    const post = (path: string) =>
+      request(app)
+        .post('/api/v1/admin/authorities' + path)
+        .set('Cookie', admin.cookieHeader)
+        .set('X-CSRF-Token', admin.csrf);
+    const payload = {
+      ...draft.authority,
+      geoUnitIds: [parentId],
+      categories: draft.departments.map((d) => d.category),
+      slaRules: draft.departments.flatMap(({ category, hours }) =>
+        ISSUE_SEVERITIES.map((severity) => ({ category, severity, hours })),
+      ),
+    };
+    const result = await post('').send(payload).expect(201);
+    const { authority } = result.body as { authority: { id: string } };
+    await post('').send(payload).expect(409);
+    for (const { name, category } of draft.departments) {
+      await post('/' + authority.id + '/departments')
+        .send({ name, categories: [category] })
+        .expect(201);
+    }
+    expect(await DepartmentModel.countDocuments({ authorityId: authority.id })).toBe(6);
+    expect(
+      await AuditLogModel.countDocuments({
+        action: { $in: ['AUTHORITY_CREATED', 'DEPARTMENT_CREATED'] },
+      }),
+    ).toBe(7);
+    const directory = await request(app).get('/api/v1/authorities').expect(200);
+    expect(directory.body).toMatchObject({
+      total: 1,
+      items: [{ name: pilotName, onboardingStatus: 'INVITED' }],
+    });
+    const [lng, lat] = data.inside[0]!;
+    const resolved = await resolveLocationAndAuthority({ lng, lat, category: 'WATER_SUPPLY' });
+    expect(resolved.routing).toMatchObject({ status: 'AUTHORITY_NOT_ACTIVE', department: null });
+    expect(await IssueModel.countDocuments()).toBe(0);
+  });
   it('Chandigarh routes all six categories and computes deadlines on new reports', async () => {
     const coordinates = await setupPilot();
     const citizen = await loginAs(app, {
