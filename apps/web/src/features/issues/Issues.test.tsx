@@ -421,6 +421,77 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
     expect(loadDraft()).toBeNull();
   });
 
+  it('shows the draft confirmation after the first saved edit and clears it on discard', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json({ user: VERIFIED_USER }))),
+    );
+    renderAt('/report');
+    const category = await screen.findByLabelText(/issue category/i);
+    expect(screen.queryByText(/draft auto-saved/i)).toBeNull();
+    fireEvent.change(category, { target: { value: 'STREETLIGHTS' } });
+    expect(await screen.findByText(/draft auto-saved/i)).toBeInTheDocument();
+    expect(loadDraft(VERIFIED_USER.id)?.category).toBe('STREETLIGHTS');
+    fireEvent.click(screen.getByRole('button', { name: /discard draft/i }));
+    expect(screen.queryByText(/draft auto-saved/i)).toBeNull();
+    expect(loadDraft(VERIFIED_USER.id)).toBeNull();
+  });
+
+  it('refreshes the queue across tabs and drops stale CAPTCHA callbacks on reconnect', async () => {
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'test-site');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(Response.json({ user: VERIFIED_USER }))),
+    );
+    const callbacks: Array<(token: string) => void> = [];
+    window.turnstile = {
+      render: (_, options) => {
+        callbacks.push(options.callback);
+        return 'widget-' + callbacks.length;
+      },
+      remove: vi.fn(),
+      reset: vi.fn(),
+    };
+    renderAt('/report');
+    await screen.findByLabelText(/issue category/i);
+    const entry = enqueueOfflineReport(
+      {
+        title: SAMPLE_ISSUE.title,
+        description: SAMPLE_ISSUE.description,
+        category: 'STREETLIGHTS',
+        severity: 'HIGH',
+        coordinates: [77.59, 12.97],
+        locationSource: 'GPS',
+        address: {},
+        images: [],
+        anonymousDisplay: true,
+      },
+      VERIFIED_USER.id,
+    );
+    const update = () =>
+      fireEvent(
+        window,
+        new StorageEvent('storage', { key: 'cc_issue_offline_queue_v1:' + VERIFIED_USER.id }),
+      );
+    update();
+    const sync = await screen.findByRole('button', { name: /submit next report/i });
+    await waitFor(() => expect(callbacks).toHaveLength(1));
+    act(() => callbacks[0]?.('old'));
+    expect(sync).toBeEnabled();
+    fireEvent(window, new Event('offline'));
+    expect(screen.queryByTestId('turnstile-container')).toBeNull();
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(callbacks).toHaveLength(2));
+    act(() => callbacks[0]?.('late'));
+    expect(sync).toBeDisabled();
+    act(() => callbacks[1]?.('fresh'));
+    expect(sync).toBeEnabled();
+    removeQueuedReport(entry.localId, VERIFIED_USER.id);
+    update();
+    expect(screen.queryByText(SAMPLE_ISSUE.title)).toBeNull();
+    expect(sync).not.toBeInTheDocument();
+  });
+
   it('requires a fresh challenge after a failed sync and submits just one queued report per token', async () => {
     vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'test-site');
     let complete: (token: string) => void = () => undefined;

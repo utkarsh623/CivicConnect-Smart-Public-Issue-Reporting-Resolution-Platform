@@ -135,6 +135,10 @@ function readQueue(userId?: string): OfflineQueuedReport[] {
   return reports;
 }
 
+export function isReportQueueChange(key: string | null, userId?: string): boolean {
+  return key === null || key === QUEUE_KEY || key === storageKey(QUEUE_KEY, userId);
+}
+
 export function loadQueuedReports(userId?: string): OfflineQueuedReport[] {
   try {
     // Guest drafts can still be submitted after signing in.

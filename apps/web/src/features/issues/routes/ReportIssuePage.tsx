@@ -50,6 +50,7 @@ import {
   clearDraft,
   createInitialDraft,
   enqueueOfflineReport,
+  isReportQueueChange,
   loadDraft,
   loadQueuedReports,
   saveDraft,
@@ -68,8 +69,8 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     return { draft: own ?? guest, fromGuest: Boolean(guest) };
   });
   const [draft, setDraft] = useState<IssueFormDraft>(() => restored.draft ?? createInitialDraft());
-  const [hasSavedDraftBanner, setHasSavedDraftBanner] = useState(Boolean(restored.draft));
   const [saveFailed, setSaveFailed] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(Boolean(restored.draft));
   const blank = useRef(restored.draft ? null : draft);
   const guestPending = useRef(restored.fromGuest);
   const { images } = draft;
@@ -139,6 +140,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
       guestPending.current = false;
     }
     setSaveFailed(!saved);
+    setDraftSaved(saved);
   }, [draft, userId]);
 
   function resetDraft() {
@@ -151,7 +153,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
     setPhotoError(null);
     setFormError(null);
     setSaveFailed(false);
-    setHasSavedDraftBanner(false);
+    setDraftSaved(false);
     duplicateCheck.reset();
     setCaptchaToken(null);
     const empty = createInitialDraft();
@@ -174,14 +176,22 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
+    const onOffline = () => {
+      setIsOnline(false);
+      setCaptchaToken(null);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (isReportQueueChange(event.key, userId)) setQueuedReports(loadQueuedReports(userId));
+    };
+    window.addEventListener('storage', onStorage);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
+      window.removeEventListener('storage', onStorage);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, []);
+  }, [userId]);
 
   const canSubmitOnline = Boolean(user?.isEmailVerified);
 
@@ -225,7 +235,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
       return;
     }
     if (!canSubmitOnline) {
-      setPhotoError(t('issues.authRequiredNotice'));
+      setPhotoError(t(user ? 'issues.verifyRequiredNotice' : 'issues.authRequiredNotice'));
       return;
     }
 
@@ -475,7 +485,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
             {t('issues.saveFailed')}
           </p>
         )}
-        {hasSavedDraftBanner && !saveFailed && (
+        {draftSaved && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-teal-50 px-4 py-2 text-xs text-teal-900 dark:bg-teal-950/60 dark:text-teal-200">
             <span>{t('issues.draftSaved')}</span>
             <button
@@ -969,11 +979,17 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               </div>
             )}
 
-            <TurnstileWidget
-              siteKey={turnstileSiteKey}
-              resetKey={captchaResetKey}
-              onTokenChange={setCaptchaToken}
-            />
+            {isOnline && canSubmitOnline && (
+              <TurnstileWidget
+                siteKey={turnstileSiteKey}
+                resetKey={captchaResetKey}
+                onTokenChange={(token) => {
+                  setCaptchaToken(token);
+                  if (token)
+                    setFormError((error) => (error === t('captcha.requiredError') ? null : error));
+                }}
+              />
+            )}
 
             {formError && (
               <div

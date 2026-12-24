@@ -98,13 +98,16 @@ export function TurnstileWidget({ siteKey, resetKey = 0, onTokenChange }: Turnst
           size: 'flexible',
           theme: 'auto',
           callback: (token: string) => {
+            if (cancelled) return;
             setLoadError(false);
             onTokenChangeRef.current(token);
           },
           'expired-callback': () => {
+            if (cancelled) return;
             onTokenChangeRef.current(null);
           },
           'error-callback': () => {
+            if (cancelled) return;
             setLoadError(true);
             onTokenChangeRef.current(null);
           },
@@ -120,6 +123,7 @@ export function TurnstileWidget({ siteKey, resetKey = 0, onTokenChange }: Turnst
 
     return () => {
       cancelled = true;
+      onTokenChangeRef.current(null);
       if (widgetIdRef.current && window.turnstile) {
         window.turnstile.remove(widgetIdRef.current);
         widgetIdRef.current = null;
