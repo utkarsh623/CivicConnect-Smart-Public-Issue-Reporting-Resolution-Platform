@@ -22,7 +22,7 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
         locale: 'en-IN',
         hasTouch: width < 600,
         isMobile: width < 600,
-        serviceWorkers: 'block',
+        serviceWorkers: 'allow',
       });
       context.setDefaultTimeout(20000);
       const page = await context.newPage();
@@ -65,12 +65,20 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
         await page
           .locator('#issue-description')
           .fill('A broken section of road near the local park.');
+        step = 'service worker installation';
+        await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
         step = 'offline queue';
         await context.setOffline(true);
         await page.waitForFunction(() => !navigator.onLine);
         await page.getByRole('button', { name: 'Submit Civic Report' }).click();
         const queued = page.getByText(/Offline Reports Ready to Sync/);
         await queued.waitFor();
+        step = 'offline reopening';
+        const reopened = await context.newPage();
+        await reopened.goto(base + '/report', { waitUntil: 'domcontentloaded' });
+        await reopened.getByText(/You appear to be offline/).waitFor();
+        await reopened.close();
+        await page.bringToFront();
         step = 'reconnect';
         await context.setOffline(false);
         const sync = page.getByRole('button', { name: 'Submit next report' });
