@@ -144,7 +144,9 @@ export async function createIssue(
     category: input.category,
   });
 
-  const [scoringConfig, possibleDuplicates] = await Promise.all([
+  const activeAuthority =
+    resolution.routing.status === 'AUTHORITY_ACTIVE' ? resolution.routing.authority : null;
+  const [scoringConfig, possibleDuplicates, policy] = await Promise.all([
     getScoringConfig(),
     findDuplicateCandidates({
       title: input.title,
@@ -152,11 +154,13 @@ export async function createIssue(
       category: input.category,
       coordinates: [lng, lat],
     }),
+    activeAuthority ? AuthorityModel.findById(activeAuthority.id).select('slaRules').exec() : null,
   ]);
 
-  const activeAuthority =
-    resolution.routing.status === 'AUTHORITY_ACTIVE' ? resolution.routing.authority : null;
   const slaHours =
+    policy?.slaRules.find(
+      (rule) => rule.category === input.category && rule.severity === input.severity,
+    )?.hours ??
     activeAuthority?.defaultSlaHours ??
     scoringConfig.defaultSlaHoursBySeverity[input.severity] ??
     72;

@@ -13,6 +13,7 @@
     "packages/*"
   ],
   "scripts": {
+    "pilot:chandigarh": "vitest run apps/api/src/modules/issues/workflow.test.ts -t Chandigarh --reporter=verbose",
     "dev:api": "npm run dev --workspace=@civicconnect/api",
     "dev:web": "npm run dev --workspace=@civicconnect/web",
     "seed": "npm run seed --workspace=@civicconnect/api",

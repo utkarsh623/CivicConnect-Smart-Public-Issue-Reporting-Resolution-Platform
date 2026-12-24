@@ -1,4 +1,7 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { readFileSync } from 'node:fs';
+import { geoBoundarySchema, ISSUE_SEVERITIES, type IssueCategory } from '@civicconnect/shared';
+import { createGeoUnit, resolveLocationAndAuthority } from '../geo/geo.service.js';
 import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -97,6 +100,73 @@ async function uploadProofImage(
   ).image;
 }
 
+const pilotName = 'CivicConnect Chandigarh Pilot';
+const teams: [IssueCategory, string, number][] = [
+  ['ROADS_POTHOLES', 'Roads & Infrastructure', 72],
+  ['STREETLIGHTS', 'Street Lighting', 48],
+  ['WATER_SUPPLY', 'Water Supply', 24],
+  ['WASTE_SANITATION', 'Sanitation', 24],
+  ['DRAINAGE_SEWAGE', 'Drainage', 48],
+  ['PARKS_PUBLIC_SPACES', 'Parks & Public Spaces', 96],
+];
+// Test-only fixture, loaded exclusively into this suite's MongoMemoryServer.
+async function setupPilot() {
+  const data = JSON.parse(
+    readFileSync(new URL('./chandigarh.fixture.json', import.meta.url), 'utf8'),
+  ) as { region: unknown; city: unknown; ward: unknown; inside: [number, number][] };
+  let parentId: string | null = null;
+  for (const [type, key] of [
+    ['STATE', 'region'],
+    ['DISTRICT', 'region'],
+    ['CITY', 'city'],
+    ['WARD', 'ward'],
+  ] as const) {
+    const unit = await createGeoUnit({
+      type,
+      code: 'CHD-' + type,
+      name: type === 'WARD' ? 'Ward 2 (local approximation)' : 'Chandigarh',
+      parentId,
+      boundary: geoBoundarySchema.parse(data[key]),
+      source: 'DataMeet Chandigarh derived pilot, test only',
+      sourceLicence: 'CC BY-SA 2.5 India',
+      version: '7d32738',
+    });
+    parentId = unit.id;
+  }
+  if (!parentId) throw new Error('Pilot ward missing');
+  const authority = await AuthorityModel.create({
+    name: pilotName,
+    type: 'OTHER',
+    stateName: 'Chandigarh',
+    geoUnitIds: [parentId],
+    categories: teams.map(([category]) => category),
+    onboardingStatus: 'INVITED',
+    defaultSlaHours: 72,
+    slaRules: teams.flatMap(([category, , hours]) =>
+      ISSUE_SEVERITIES.map((severity) => ({ category, severity, hours })),
+    ),
+  });
+  for (const [category, name] of teams)
+    await DepartmentModel.create({ authorityId: authority._id, name, categories: [category] });
+  const resolve = ([lng, lat]: [number, number], category: IssueCategory) =>
+    resolveLocationAndAuthority({ lng, lat, category });
+  const point = data.inside[0]!;
+  expect((await resolve(point, 'ROADS_POTHOLES')).routing.status).toBe('AUTHORITY_NOT_ACTIVE');
+  authority.onboardingStatus = 'ACTIVE';
+  await authority.save();
+  expect(data.inside).toHaveLength(10);
+  for (const coords of data.inside) {
+    const result = await resolve(coords, 'ROADS_POTHOLES');
+    expect(result.jurisdiction.ward?.id).toBe(parentId);
+    expect(result.routing.authority?.id).toBe(authority._id.toString());
+  }
+  expect((await resolve([76.782514, 30.739968], 'ROADS_POTHOLES')).routing.status).toBe(
+    'NO_AUTHORITY_ONBOARDED',
+  );
+  expect((await resolve(point, 'OTHER')).routing.status).toBe('NO_AUTHORITY_ONBOARDED');
+  return point;
+}
+
 describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Queue', () => {
   let mongoServer: MongoMemoryServer;
   let app: ReturnType<typeof createApp>;
@@ -123,13 +193,57 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       DepartmentModel.deleteMany({}),
       UserModel.deleteMany({}),
     ]);
-    await seedIndiaGeoAndDemoAuthorities({ nodeEnv: 'test' });
     app = createApp({ enableHttpLogs: false, mailer: new MemoryMailer() });
   });
 
-  it('runs complete lifecycle with proof photo, enforces 409/403 rules, and isolates INTERNAL comments', async () => {
-    const blrAuth = await AuthorityModel.findOne({ name: 'Bengaluru Civic Demo Authority' }).exec();
-    const blrDept = await DepartmentModel.findOne({ authorityId: blrAuth!._id }).exec();
+  async function setupCity(city: string) {
+    if (city === 'Chandigarh')
+      return { name: pilotName, coordinates: await setupPilot(), locality: 'Sector 1' };
+    await seedIndiaGeoAndDemoAuthorities({ nodeEnv: 'test' });
+    return {
+      name: 'Bengaluru Civic Demo Authority',
+      coordinates: [77.5946, 12.9716],
+      locality: 'Church Street',
+    };
+  }
+  const cities = ['Bengaluru', 'Chandigarh'];
+  it('Chandigarh routes all six categories and computes deadlines on new reports', async () => {
+    const coordinates = await setupPilot();
+    const citizen = await loginAs(app, {
+      name: 'Pilot Citizen',
+      email: 'pilot@example.invalid',
+      role: 'CITIZEN',
+    });
+    for (const [category, departmentName, hours] of teams) {
+      const response = await request(app)
+        .post('/api/v1/issues')
+        .set('Cookie', citizen.cookieHeader)
+        .set('X-CSRF-Token', citizen.csrf)
+        .send({
+          title: 'Local pilot ' + category,
+          description: 'Isolated Chandigarh service request for a routing test.',
+          category,
+          severity: 'HIGH',
+          coordinates,
+          locationSource: 'MANUAL_PIN',
+          address: {},
+          images: [],
+        })
+        .expect(201);
+      const { issue } = response.body as { issue: PublicIssueDetail };
+      expect(issue.departmentName).toBe(departmentName);
+      expect(
+        Math.abs(Date.parse(issue.slaDueAt!) - Date.parse(issue.createdAt) - hours * 3600000),
+      ).toBeLessThan(5000);
+    }
+  });
+  it.each(cities)('%s lifecycle, proof and comment privacy', async (city) => {
+    const site = await setupCity(city);
+    const localAuthority = await AuthorityModel.findOne({ name: site.name }).exec();
+    const roadsDepartment = await DepartmentModel.findOne({
+      authorityId: localAuthority!._id,
+      categories: 'ROADS_POTHOLES',
+    }).exec();
     const otherAuth = await AuthorityModel.create({
       name: 'Other City Authority',
       type: 'MUNICIPAL_CORPORATION',
@@ -150,13 +264,13 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       name: 'Meera Manager',
       email: 'manager@blr.example.in',
       role: 'DEPARTMENT_MANAGER',
-      authorityId: blrAuth!._id.toString(),
+      authorityId: localAuthority!._id.toString(),
     });
     const staff = await loginAs(app, {
       name: 'Raju Staff',
       email: 'staff@blr.example.in',
       role: 'DEPARTMENT_STAFF',
-      authorityId: blrAuth!._id.toString(),
+      authorityId: localAuthority!._id.toString(),
     });
     const otherManager = await loginAs(app, {
       name: 'Foreign Manager',
@@ -165,19 +279,19 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       authorityId: otherAuth._id.toString(),
     });
 
-    // Citizen creates issue routed to Bengaluru active authority
+    // Citizen creates an issue in the selected service area.
     const createRes = await request(app)
       .post('/api/v1/issues')
       .set('Cookie', citizen.cookieHeader)
       .set('X-CSRF-Token', citizen.csrf)
       .send({
-        title: 'Broken footpath slab near Church Street',
+        title: 'Broken footpath slab near ' + site.locality,
         description: 'Loose concrete slab causing pedestrians to trip after evening rain.',
         category: 'ROADS_POTHOLES',
         severity: 'HIGH',
-        coordinates: [77.5946, 12.9716],
+        coordinates: site.coordinates,
         locationSource: 'MANUAL_PIN',
-        address: { locality: 'Church Street', pincode: '560001' },
+        address: { locality: site.locality },
         images: [],
       });
     expect(createRes.status).toBe(201);
@@ -202,7 +316,7 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       .send({ to: 'UNDER_REVIEW' });
     expect(citizenReview.status).toBe(403);
 
-    // Cross-authority manager cannot touch Bengaluru issue
+    // Cross-authority manager cannot touch the issue
     const foreignReview = await request(app)
       .patch(`/api/v1/issues/${created.publicId}/status`)
       .set('Cookie', otherManager.cookieHeader)
@@ -225,8 +339,8 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       .set('Cookie', manager.cookieHeader)
       .set('X-CSRF-Token', manager.csrf)
       .send({
-        authorityId: blrAuth!._id.toString(),
-        departmentId: blrDept!._id.toString(),
+        authorityId: localAuthority!._id.toString(),
+        departmentId: roadsDepartment!._id.toString(),
         assignedTo: staff.id,
         remarks: 'Dispatching ward repair crew',
       });
@@ -236,11 +350,11 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
     expect(assigned.assignedToName).toBe('Raju');
 
     // Staff queue scoped strictly to authority
-    const blrQueue = await request(app)
+    const localQueue = await request(app)
       .get('/api/v1/staff/queue')
       .set('Cookie', staff.cookieHeader);
-    expect(blrQueue.status).toBe(200);
-    expect((blrQueue.body as { total: number }).total).toBe(1);
+    expect(localQueue.status).toBe(200);
+    expect((localQueue.body as { total: number }).total).toBe(1);
 
     const otherQueue = await request(app)
       .get('/api/v1/staff/queue')
@@ -349,7 +463,7 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       .patch(`/api/v1/issues/${created.publicId}/assign`)
       .set('Cookie', manager.cookieHeader)
       .set('X-CSRF-Token', manager.csrf)
-      .send({ authorityId: blrAuth!._id.toString(), assignedTo: staff.id });
+      .send({ authorityId: localAuthority!._id.toString(), assignedTo: staff.id });
     await request(app)
       .patch(`/api/v1/issues/${created.publicId}/status`)
       .set('Cookie', staff.cookieHeader)
@@ -385,8 +499,9 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
     );
   });
 
-  it('handles REJECTED reason codes, DUPLICATE linking, expired reopen window, and bulk assign', async () => {
-    const blrAuth = await AuthorityModel.findOne({ name: 'Bengaluru Civic Demo Authority' }).exec();
+  it.each(cities)('%s rejection, duplicates, reopen and bulk assignment', async (city) => {
+    const site = await setupCity(city);
+    const localAuthority = await AuthorityModel.findOne({ name: site.name }).exec();
     const citizen = await loginAs(app, {
       name: 'Kiran User',
       email: 'kiran@example.in',
@@ -401,13 +516,13 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       name: 'Raj Manager',
       email: 'raj.mgr@example.in',
       role: 'DEPARTMENT_MANAGER',
-      authorityId: blrAuth!._id.toString(),
+      authorityId: localAuthority!._id.toString(),
     });
     const staff = await loginAs(app, {
       name: 'Sunil Staff',
       email: 'sunil@example.in',
       role: 'DEPARTMENT_STAFF',
-      authorityId: blrAuth!._id.toString(),
+      authorityId: localAuthority!._id.toString(),
     });
 
     const createPayload = {
@@ -415,7 +530,7 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       description: 'Concrete cover split in half leaving an open drop near the footpath.',
       category: 'DRAINAGE_SEWAGE',
       severity: 'HIGH',
-      coordinates: [77.5946, 12.9716],
+      coordinates: site.coordinates,
       locationSource: 'MANUAL_PIN',
       address: {},
       images: [],
@@ -473,7 +588,7 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       .post('/api/v1/staff/bulk-assign')
       .set('Cookie', staff.cookieHeader)
       .set('X-CSRF-Token', staff.csrf)
-      .send({ issueIds: [issue1.publicId], authorityId: blrAuth!._id.toString() });
+      .send({ issueIds: [issue1.publicId], authorityId: localAuthority!._id.toString() });
     expect(staffBulk.status).toBe(403);
 
     const mgrBulk = await request(app)
@@ -482,7 +597,7 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
       .set('X-CSRF-Token', manager.csrf)
       .send({
         issueIds: [issue1.publicId],
-        authorityId: blrAuth!._id.toString(),
+        authorityId: localAuthority!._id.toString(),
         assignedTo: staff.id,
       });
     expect(mgrBulk.status).toBe(200);
