@@ -7,6 +7,7 @@ const TURNSTILE_SCRIPT_SRC =
 
 export interface TurnstileRenderOptions {
   sitekey: string;
+  size?: 'flexible';
   callback: (token: string) => void;
   'expired-callback'?: () => void;
   'error-callback'?: () => void;
@@ -52,9 +53,16 @@ function loadTurnstileScript(): Promise<void> {
     script.async = true;
     script.defer = true;
     script.addEventListener('load', () => resolve(), { once: true });
-    script.addEventListener('error', () => reject(new Error('Turnstile script failed')), {
-      once: true,
-    });
+    script.addEventListener(
+      'error',
+      () => {
+        script.remove();
+        reject(new Error('Turnstile script failed'));
+      },
+      {
+        once: true,
+      },
+    );
     document.head.appendChild(script);
   });
 }
@@ -71,6 +79,7 @@ export function TurnstileWidget({ siteKey, resetKey = 0, onTokenChange }: Turnst
   const widgetIdRef = useRef<string | null>(null);
   const onTokenChangeRef = useRef(onTokenChange);
   const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     onTokenChangeRef.current = onTokenChange;
@@ -86,6 +95,7 @@ export function TurnstileWidget({ siteKey, resetKey = 0, onTokenChange }: Turnst
         setLoadError(false);
         const id = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
+          size: 'flexible',
           theme: 'auto',
           callback: (token: string) => {
             setLoadError(false);
@@ -115,7 +125,7 @@ export function TurnstileWidget({ siteKey, resetKey = 0, onTokenChange }: Turnst
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey]);
+  }, [siteKey, attempt]);
 
   useEffect(() => {
     if (resetKey > 0 && widgetIdRef.current && window.turnstile) {
@@ -132,9 +142,20 @@ export function TurnstileWidget({ siteKey, resetKey = 0, onTokenChange }: Turnst
       <p className="text-xs font-medium text-slate-700 dark:text-slate-300">{t('captcha.label')}</p>
       <div ref={containerRef} data-testid="turnstile-container" />
       {loadError && (
-        <p role="alert" className="text-xs text-rose-700 dark:text-rose-400">
+        <div role="alert" className="text-xs text-rose-700 dark:text-rose-400">
           {t('captcha.errorHint')}
-        </p>
+          <button
+            type="button"
+            className="ml-2 underline"
+            onClick={() => {
+              setLoadError(false);
+              onTokenChangeRef.current(null);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            {t('errors.reload')}
+          </button>
+        </div>
       )}
     </div>
   );

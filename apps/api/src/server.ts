@@ -77,6 +77,7 @@ const app = createApp({
   captchaConfig: {
     provider: env.CAPTCHA_PROVIDER,
     secretKey: env.CAPTCHA_SECRET_KEY,
+    expectedHostname: new URL(env.APP_ORIGIN).hostname,
   },
   securityContactEmail: env.SECURITY_CONTACT_EMAIL,
   uploadEndpoint: env.S3_ENDPOINT,

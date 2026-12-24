@@ -4,6 +4,7 @@ import { AppError } from '../lib/errors.js';
 export interface CaptchaConfig {
   provider: 'none' | 'turnstile';
   secretKey?: string | undefined;
+  expectedHostname?: string;
   verifyFn?: ((token: string, remoteIp: string) => Promise<{ success: boolean }>) | undefined;
 }
 
@@ -17,7 +18,7 @@ export function createCaptchaMiddleware(config: CaptchaConfig): RequestHandler {
   const verify =
     config.verifyFn ??
     (async (token: string, remoteIp: string): Promise<{ success: boolean }> => {
-      if (!config.secretKey) {
+      if (!config.secretKey || !config.expectedHostname) {
         return { success: false };
       }
       const body = new URLSearchParams({
@@ -27,12 +28,14 @@ export function createCaptchaMiddleware(config: CaptchaConfig): RequestHandler {
       });
       const response = await fetch(TURNSTILE_VERIFY_URL, {
         method: 'POST',
+        signal: AbortSignal.timeout(8000),
+        redirect: 'error',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
       });
       if (!response.ok) return { success: false };
-      const parsed = (await response.json()) as { success?: boolean };
-      return { success: parsed.success === true };
+      const parsed = (await response.json()) as { success?: boolean; hostname?: string };
+      return { success: parsed.success === true && parsed.hostname === config.expectedHostname };
     });
 
   return (req: Request, _res, next) => {
@@ -46,7 +49,7 @@ export function createCaptchaMiddleware(config: CaptchaConfig): RequestHandler {
           : '';
       const token = headerToken || bodyToken;
 
-      if (!token) {
+      if (!token || token.length > 2048) {
         next(
           new AppError({
             statusCode: 400,

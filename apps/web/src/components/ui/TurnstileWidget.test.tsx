@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../lib/i18n';
 import {
@@ -16,6 +16,22 @@ afterEach(() => {
 });
 
 describe('TurnstileWidget', () => {
+  it('retries a failed script without submitting the form', async () => {
+    const submit = vi.fn();
+    render(
+      <form onSubmit={submit}>
+        <TurnstileWidget siteKey="example" onTokenChange={vi.fn()} />
+      </form>,
+    );
+    const script = document.getElementById('cf-turnstile-script')!;
+    fireEvent.error(script);
+    const retry = await screen.findByRole('button');
+    expect(script.isConnected).toBe(false);
+    window.turnstile = { render: vi.fn(() => 'retry'), remove: vi.fn(), reset: vi.fn() };
+    fireEvent.click(retry);
+    await waitFor(() => expect(window.turnstile?.render).toHaveBeenCalledOnce());
+    expect(submit).not.toHaveBeenCalled();
+  });
   it('stays hidden when site key is empty or omitted', () => {
     expect(getTurnstileSiteKey('')).toBeUndefined();
     expect(getTurnstileSiteKey('   ')).toBeUndefined();
