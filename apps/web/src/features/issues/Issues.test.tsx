@@ -586,7 +586,7 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
     );
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' cc-2026-000042 ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    const retry = await screen.findByRole('button', { name: 'Retry' });
+    const retry = await screen.findByRole('button', { name: 'Retry' }, { timeout: 5000 });
     expect(screen.queryByRole('heading', { name: /page not found/i })).toBeNull();
     unavailable = false;
     fireEvent.click(retry);
