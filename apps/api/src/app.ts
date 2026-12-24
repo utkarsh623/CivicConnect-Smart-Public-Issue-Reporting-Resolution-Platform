@@ -73,6 +73,7 @@ export interface CreateAppOptions {
   redisClient?: Redis | null | undefined;
   captchaConfig?: CaptchaConfig | undefined;
   securityContactEmail?: string | undefined;
+  uploadEndpoint?: string | undefined;
   metricsAuthToken?: string | undefined;
   metrics?: MetricsBundle | undefined;
   rateLimitConfig?:
@@ -186,6 +187,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
             'wss:',
             'https://tiles.openfreemap.org',
             'https://challenges.cloudflare.com',
+            ...(options.uploadEndpoint ? [new URL(options.uploadEndpoint).origin] : []),
             ...corsOrigins,
           ],
           workerSrc: ["'self'", 'blob:'],

@@ -30,6 +30,8 @@ export function createS3StorageAdapter(config: {
   forcePathStyle: boolean;
 }): ObjectStorageAdapter {
   const client = new S3Client({
+    // The browser supplies the PUT body after signing, so its checksum is unknown here.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
     region: config.region,
     ...(config.endpoint ? { endpoint: config.endpoint } : {}),
     forcePathStyle: config.forcePathStyle,

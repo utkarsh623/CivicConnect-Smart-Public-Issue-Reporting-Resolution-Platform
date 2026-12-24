@@ -79,6 +79,7 @@ const app = createApp({
     secretKey: env.CAPTCHA_SECRET_KEY,
   },
   securityContactEmail: env.SECURITY_CONTACT_EMAIL,
+  uploadEndpoint: env.S3_ENDPOINT,
   metrics,
   authConfig: {
     jwtAccessSecret: env.JWT_ACCESS_SECRET,

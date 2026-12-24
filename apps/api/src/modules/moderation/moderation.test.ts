@@ -85,6 +85,7 @@ describe('Phase 9 Hardening — CSP, security.txt, CAPTCHA & Moderation Queue', 
     const app = createApp({
       enableHttpLogs: false,
       securityContactEmail: 'sec@civicconnect.example.in',
+      uploadEndpoint: 'https://objects.example.invalid/bucket',
     });
 
     const secTxt = await request(app).get('/.well-known/security.txt');
@@ -101,6 +102,9 @@ describe('Phase 9 Hardening — CSP, security.txt, CAPTCHA & Moderation Queue', 
     expect(health.headers['x-powered-by']).toBeUndefined();
     expect(health.headers['x-content-type-options']).toBe('nosniff');
     expect(health.headers['content-security-policy']).toContain("default-src 'self'");
+    expect(health.headers['content-security-policy']).toMatch(
+      /connect-src [^;]*https:\/\/objects\.example\.invalid(?: |;)/,
+    );
     expect(health.headers['content-security-policy']).toContain('https://tiles.openfreemap.org');
   });
 
