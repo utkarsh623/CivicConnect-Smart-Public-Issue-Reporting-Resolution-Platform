@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { GEO_UNIT_TYPES, geoBoundarySchema, type GeoUnitSummary } from '@civicconnect/shared';
+import { GEO_UNIT_TYPES, type GeoUnitSummary } from '@civicconnect/shared';
+import { BoundaryPreview, reviewArea } from './BoundaryPreview';
 import { field, primary, layout, useAdminSave, read } from './management';
 
 export function AreaPicker({
@@ -16,8 +17,13 @@ export function AreaPicker({
   adding?: boolean;
 }) {
   const { t } = useTranslation();
-  const [invalid, setInvalid] = useState(false);
-  const save = useAdminSave<{ item: GeoUnitSummary }>(({ item }) => change([...path, item]));
+  const [review, setReview] = useState<ReturnType<typeof reviewArea> | 'fileError' | null>(null);
+  const [reading, setReading] = useState(false);
+  const move = (next: GeoUnitSummary[]) => {
+    setReview(null);
+    change(next);
+  };
+  const save = useAdminSave<{ item: GeoUnitSummary }>(({ item }) => move([...path, item]));
   const parent = path.at(-1);
   const type = GEO_UNIT_TYPES[path.length];
   const units = useQuery({
@@ -40,7 +46,11 @@ export function AreaPicker({
             key={i}
             type="button"
             className="min-h-10 text-teal-700 underline dark:text-teal-300"
-            onClick={() => change(path.slice(0, i))}
+            disabled={save.isPending || reading}
+            onClick={() => {
+              save.reset();
+              move(path.slice(0, i));
+            }}
           >
             {i ? '› ' : ''}
             {name}
@@ -53,10 +63,13 @@ export function AreaPicker({
           <select
             className={field}
             value=""
-            disabled={units.isPending || save.isPending}
+            disabled={units.isPending || save.isPending || reading}
             onChange={(e) => {
               const unit = available?.find((u) => u.id === e.target.value);
-              if (unit) change([...path, unit]);
+              if (unit) {
+                save.reset();
+                move([...path, unit]);
+              }
             }}
           >
             <option value="">
@@ -76,55 +89,80 @@ export function AreaPicker({
         <form
           key={parent?.id ?? 'root'}
           className="space-y-3"
+          onChangeCapture={() => {
+            setReview(null);
+            save.reset();
+          }}
           onSubmit={(e) => {
             e.preventDefault();
-            const data = new FormData(e.currentTarget);
-            let json: unknown;
-            try {
-              const raw = data.get('boundary');
-              json = typeof raw === 'string' ? JSON.parse(raw) : null;
-            } catch {
-              setInvalid(true);
-              return;
-            }
-            const parsed = geoBoundarySchema.safeParse(json);
-            setInvalid(!parsed.success);
-            if (!parsed.success) return;
-            save.mutate({
-              path: '/admin/geo/units',
-              body: {
-                ...Object.fromEntries(data),
-                boundary: parsed.data,
-                type,
-                parentId: parent?.id ?? null,
-              },
-            });
+            if (!reading && !save.isPending)
+              setReview(reviewArea(new FormData(e.currentTarget), type, parent?.id ?? null));
           }}
         >
-          <h3 className="font-semibold">
-            {t('management.addArea')} · {t('management.' + type)}
-          </h3>
-          <div className={layout}>
-            {['name', 'code', 'source', 'sourceLicence', 'version'].map((key) => (
-              <label key={key}>
-                {t('management.' + key)}
-                <input
-                  className={field}
-                  required
-                  name={key}
-                  maxLength={['version', 'code'].includes(key) ? 32 : 120}
-                />
-              </label>
-            ))}
-          </div>
-          <label className="block">
-            {t('management.boundary')}
-            <textarea name="boundary" required rows={4} className={field} />
-          </label>
-          {invalid && <p role="alert">{t('management.badBoundary')}</p>}
-          <button className={primary} disabled={save.isPending}>
-            {t('management.addArea')}
-          </button>
+          <fieldset className="space-y-3" disabled={reading || save.isPending}>
+            <h3 className="font-semibold">
+              {t('management.addArea')} · {t('management.' + type)}
+            </h3>
+            <div className={layout}>
+              {['name', 'code', 'source', 'sourceLicence', 'version'].map((key) => (
+                <label key={key}>
+                  {t('management.' + key)}
+                  <input
+                    className={field}
+                    required
+                    name={key}
+                    maxLength={['version', 'code'].includes(key) ? 32 : 120}
+                  />
+                </label>
+              ))}
+            </div>
+            <label className="block">
+              {t('management.file')}
+              <input
+                className={field}
+                type="file"
+                accept=".json,.geojson"
+                onChange={(e) => {
+                  const input = e.currentTarget;
+                  const file = input.files?.[0];
+                  const target = input.form?.elements.namedItem('boundary');
+                  if (!file || !(target instanceof HTMLTextAreaElement)) return;
+                  input.value = '';
+                  target.value = '';
+                  if (file.size > 1024 * 1024) {
+                    setReview('fileError');
+                    return;
+                  }
+                  setReading(true);
+                  void file
+                    .text()
+                    .then((text) => {
+                      target.value = text;
+                    })
+                    .catch(() => setReview('fileError'))
+                    .finally(() => setReading(false));
+                }}
+              />
+            </label>
+            <label className="block">
+              {t('management.boundary')}
+              <textarea name="boundary" required rows={4} maxLength={1048576} className={field} />
+            </label>
+            {typeof review === 'string' && <p role="alert">{t('management.' + review)}</p>}
+            <button className={primary}>{t('management.preview')}</button>
+            {review && typeof review !== 'string' && (
+              <>
+                <BoundaryPreview area={review} parent={parent?.name} />
+                <button
+                  type="button"
+                  className={primary}
+                  onClick={() => save.mutate({ path: '/admin/geo/units', body: review })}
+                >
+                  {t('management.confirmArea')}
+                </button>
+              </>
+            )}
+          </fieldset>
         </form>
       )}
       {save.error && <p role="alert">{save.error.message}</p>}

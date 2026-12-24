@@ -11,6 +11,7 @@ import { AuthorityModel } from '../authorities/authority.model.js';
 import { DepartmentModel } from '../authorities/department.model.js';
 import { UserModel } from '../users/user.model.js';
 import { GeoUnitModel } from './geoUnit.model.js';
+import { createGeoUnit } from './geo.service.js';
 
 function extractCookie(setCookie: string[] | undefined, name: string): string {
   const match = setCookie?.find((item) => item.startsWith(`${name}=`));
@@ -39,6 +40,39 @@ describe('Phase 3 Geo Reference Data, Jurisdiction Routing & Authority APIs', ()
       DepartmentModel.deleteMany({}),
       UserModel.deleteMany({}),
     ]);
+  });
+
+  it('rejects missing, invalid and wrong-level area parents before writing', async () => {
+    const base = {
+      code: '01',
+      name: 'Test area',
+      version: '1',
+      source: 'Test',
+      sourceLicence: 'Test',
+      boundary: {
+        type: 'Polygon' as const,
+        coordinates: [
+          [
+            [77, 12],
+            [78, 12],
+            [78, 13],
+            [77, 12],
+          ] as [number, number][],
+        ],
+      },
+    };
+    const state = await createGeoUnit({ ...base, type: 'STATE', parentId: null });
+    for (const parentId of [null, 'bad', '000000000000000000000000', state.id]) {
+      await expect(createGeoUnit({ ...base, type: 'CITY', parentId })).rejects.toThrow(/DISTRICT/);
+    }
+    await expect(createGeoUnit({ ...base, type: 'STATE', parentId: state.id })).rejects.toThrow(
+      /cannot have a parent/,
+    );
+    expect(await GeoUnitModel.countDocuments()).toBe(1);
+    const district = await createGeoUnit({ ...base, type: 'DISTRICT', parentId: state.id });
+    const city = await createGeoUnit({ ...base, type: 'CITY', parentId: district.id });
+    const ward = await createGeoUnit({ ...base, type: 'WARD', parentId: city.id });
+    expect(ward.parentId).toBe(city.id);
   });
 
   it('refuses seeding in production and seeds 36 LGD states/UTs idempotently in non-prod', async () => {

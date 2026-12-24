@@ -9,6 +9,7 @@ import {
   type GeoUnitSummary,
 } from '@civicconnect/shared';
 import { AreaPicker } from './AreaPicker';
+import { RoutingCheck } from './RoutingCheck';
 import {
   field,
   primary,
@@ -367,9 +368,9 @@ function Staff({ authority, actorId }: { authority: ManagedAuthority; actorId: s
 
 export function AuthorityManagement({ user }: { user: PublicUser }) {
   const { t } = useTranslation();
-  const [view, setView] = useState<'closed' | 'list' | 'areas' | 'edit' | 'departments' | 'staff'>(
-    'closed',
-  );
+  const [view, setView] = useState<
+    'closed' | 'list' | 'areas' | 'edit' | 'departments' | 'staff' | 'routing'
+  >('closed');
   const [page, setPage] = useState(1);
   const [current, setCurrent] = useState<ManagedAuthority | null>(null);
   const [path, setPath] = useState<GeoUnitSummary[]>([]);
@@ -389,6 +390,9 @@ export function AuthorityManagement({ user }: { user: PublicUser }) {
         <div className="flex flex-wrap gap-2">
           {view === 'list' && (
             <>
+              <button className={secondary} onClick={() => setView('routing')}>
+                {t('management.check')}
+              </button>
               {admin && (
                 <button className={secondary} onClick={() => setView('areas')}>
                   {t('management.areas')}
@@ -464,6 +468,7 @@ export function AuthorityManagement({ user }: { user: PublicUser }) {
         </>
       )}
       {view === 'areas' && admin && <AreaPicker path={path} change={setPath} state={null} adding />}
+      {view === 'routing' && <RoutingCheck />}
       {view === 'edit' && (
         <AuthorityForm
           current={current}

@@ -13,10 +13,14 @@ Use this checklist when onboarding a real municipal ward, panchayat, housing soc
 
 ## Dashboard workflow
 
-1. Open **Manage authorities → Service areas** as a super admin. Select existing parents or add areas in order from state to district to city to ward. Paste the GeoJSON geometry object, including its type and coordinates, and record the source, licence and version.
+1. Open **Manage authorities → Service areas** as a super admin. Select existing parents or add areas in order from state to district to city to ward. Each child needs an existing parent at the preceding level.
+   - Paste GeoJSON or open a file up to 1 MiB. Use a Polygon or MultiPolygon, a Feature containing one of these geometries, or a FeatureCollection with exactly one Feature. Record the source, licence and version.
+   - Choose **Preview boundary**. Check the outline, coordinates, code and parent against your source. The local preview checks format and size. It cannot establish jurisdiction or confirm that the shape lies entirely within its parent.
+   - **Save this service area** submits the geometry and form fields. The final JSON request must fit within 100 KiB. File properties are excluded.
 2. Under **Add authority**, select the narrowest applicable area. The entire selected area is eligible for routing. Choose categories and a resolution target. Leave the status at **Invited** while confirming participation.
 3. Add **Departments** and their categories. A super admin can use **Staff access** to assign verified citizens to the authority as staff or managers. Choose **Citizen** to revoke that role. Disabling a directory entry stops new routing and does not revoke existing staff roles.
-4. After confirming participation, use **Edit** to set the status to **Active** and keep the entry enabled. Check coverage on the report form. Existing public records retain their original routing.
+4. Use **Check routing** with a public landmark and a category. This sends a read request to the API without creating a report. Check both sides of a service boundary and review any other matching authorities. An invited authority cannot receive official routing.
+5. After confirming participation, use **Edit** to set the status to **Active** and keep the entry enabled. Check routing again and verify the selected department. Existing public records retain their original routing.
 
 ## Step 1 — Add Geography Boundary (`SUPER_ADMIN`)
 
