@@ -155,7 +155,21 @@ export const nearbyIssuesQuerySchema = z
   });
 export type NearbyIssuesQuery = z.infer<typeof nearbyIssuesQuerySchema>;
 
+export const communityVoteSchema = z
+  .object({ vote: z.enum(['FIXED', 'OPEN', 'WITHDRAW']) })
+  .strict();
+export type CommunityVote = z.infer<typeof communityVoteSchema>['vote'];
+export const COMMUNITY_RULE = { days: 30, minimum: 3, percent: 75 } as const;
+export interface CommunityResolution {
+  fixed: number;
+  open: number;
+  verified: boolean;
+  myVote: Exclude<CommunityVote, 'WITHDRAW'> | null;
+  canVote: boolean;
+}
+
 export interface PublicIssueSummary {
+  communityVerified?: boolean;
   id: string;
   publicId: string;
   title: string;
@@ -211,6 +225,7 @@ export interface AllowedTransitionSummary {
 }
 
 export interface PublicIssueDetail extends PublicIssueSummary {
+  communityResolution?: CommunityResolution;
   locationSource: LocationSource;
   locationAccuracyM: number | null;
   history: IssueHistoryEntry[];

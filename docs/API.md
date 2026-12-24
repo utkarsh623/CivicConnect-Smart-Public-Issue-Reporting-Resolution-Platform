@@ -118,6 +118,14 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `GET`    | `/api/v1/admin/config/scoring`       | `SUPER_ADMIN`                         | Fetches active priority/SLA/duplicate scoring configuration                                                        |
 | `PATCH`  | `/api/v1/admin/config/scoring`       | `SUPER_ADMIN` + CSRF                  | Updates scoring weights/thresholds (validated sum = 1.0, audited via `AuditLog`)                                   |
 
+## Independent community checks
+
+`PUT /api/v1/issues/:id/community-resolution` accepts one field, `vote`, with value `FIXED`, `OPEN` or `WITHDRAW`. Requires CSRF and an active email-verified citizen other than the reporter. Shares the upvote rate limiter. A public submitted issue without an active authority or assignee qualifies. The operation updates a single observation per account and issue in `communityvotes`. It does not send email or modify official status, assignment, history, SLA or priority.
+
+Read the issue again for `communityResolution`. Counts use the latest response per eligible account within 30 days. At least three fixed votes and 75% agreement give a reversible community badge. Public and personal lists include `communityVerified`. Email verification does not establish physical presence or unique people.
+
+Before deployment, review the new MongoDB collection and its issue/time index, retention and the citizen voting capability with the owner. No backfill is required.
+
 ## Content Moderation & Abuse Flags (`/api/v1/reports`, `/api/v1/moderation/*`)
 
 | Method | Path                              | Auth                        | Purpose                                                                                                         |

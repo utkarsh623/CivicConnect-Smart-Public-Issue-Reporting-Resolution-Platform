@@ -84,7 +84,7 @@
     "empty": "No public reports yet. Be the first to report a local issue.",
     "status": "Service status",
     "heroTitle": "Transparent civic issue reporting for India",
-    "heroSubtitle": "Capture a photo, pin the location, track every status step, and verify when work is actually fixed.",
+    "heroSubtitle": "Pin a problem on the map, share a photo and check whether neighbours have seen it fixed.",
     "ctaReport": "Report an Issue",
     "ctaExplore": "Explore Public Map",
     "workflowTitle": "How CivicConnect works",
@@ -375,6 +375,23 @@
     "duplicatePromptTitle": "Is this the same issue?",
     "duplicatePromptBody": "A similar open report already exists nearby. You can upvote it instead of creating a duplicate.",
     "viewAndUpvoteLink": "View & upvote"
+  },
+  "community": {
+    "next": "Other verified citizens can share whether this issue is fixed. Follow their updates on the issue page.",
+    "title": "Community resolution check",
+    "verified": "Community verified as fixed",
+    "context": "This independent public report has no official assignment. Community votes do not close the report or confirm government action.",
+    "fixed": "Fixed · {{count}}",
+    "open": "Still open · {{count}}",
+    "rule": "Verification needs at least {{minimum}} fixed votes and {{percent}}% agreement in the last {{days}} days. Only the latest vote per account counts. The badge can change.",
+    "ask": "What did you see in person? Vote only if you recently checked the site. Your name stays private.",
+    "FIXED": "I saw it fixed",
+    "OPEN": "It is still open",
+    "withdraw": "Withdraw my vote",
+    "eligibility": "Only citizens with verified email can vote on someone else’s report.",
+    "login": "Sign in to check this report",
+    "failed": "Could not save your vote. Refresh the report and try again.",
+    "saved": "Your response was saved."
   },
   "management": {
     "file": "Open a GeoJSON file up to 1 MB, or paste below. Use a geometry, one Feature or a single-feature collection.",

@@ -405,6 +405,11 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               ? `${t('issues.onboardedPrefix')}: ${createdIssue.authority.name}${createdIssue.departmentName ? ` (${createdIssue.departmentName})` : ''}`
               : t('issues.noAuthorityPublic')}
           </p>
+          {createdIssue.routingStatus !== 'AUTHORITY_ACTIVE' && (
+            <p className="mt-2 text-sm font-medium text-teal-800 dark:text-teal-200">
+              {t('community.next')}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-3">

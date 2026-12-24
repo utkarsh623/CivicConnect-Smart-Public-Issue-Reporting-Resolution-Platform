@@ -10,6 +10,8 @@
 
 ## 2. Data Minimisation & Purpose Limitation
 
+Community resolution checks store the issue ID, account ID, latest response and timestamp. The public sees aggregate counts and a community label. A signed-in viewer can also see their own current response. Withdrawing replaces the response with a withdrawal marker. After 30 days responses stop counting. The stored records do not automatically expire. No location evidence is collected for a vote.
+
 - Account creation collects only: full name, email address, password hash (Argon2id), consent version/timestamps, and optional locale (`en` / `hi`).
 - Public issue views expose **only** first name or `"Anonymous"` — emails, phone numbers, internal notes, and raw user IDs are stripped from public API responses and CSV exports.
 - Uploaded evidence photos are validated by magic bytes and re-encoded via `sharp` without metadata to **strip EXIF camera and GPS tags** before public URLs are issued.

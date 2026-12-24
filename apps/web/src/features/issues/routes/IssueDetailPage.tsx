@@ -14,6 +14,7 @@ import { ApiClientError } from '../../../lib/apiClient';
 import { IssueCommentsPanel } from '../components/IssueCommentsPanel';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
 import { IssueWorkflowPanel } from '../components/IssueWorkflowPanel';
+import { CommunityResolutionPanel } from '../components/CommunityResolutionPanel';
 
 export function IssueDetailPage({ user = null }: { user?: PublicUser | null | undefined }) {
   const { id } = useParams<{ id: string }>();
@@ -363,6 +364,14 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
         )}
       </article>
 
+      {issue.communityResolution && (
+        <CommunityResolutionPanel
+          key={issue.id}
+          id={issue.publicId}
+          signedIn={Boolean(user)}
+          check={issue.communityResolution}
+        />
+      )}
       <IssueWorkflowPanel issue={issue} user={user} />
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">

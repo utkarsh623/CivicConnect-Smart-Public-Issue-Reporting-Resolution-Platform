@@ -17,6 +17,7 @@ import { DepartmentModel } from '../authorities/department.model.js';
 import { GeoUnitModel } from '../geo/geoUnit.model.js';
 import { UserModel } from '../users/user.model.js';
 import { CommentModel } from './comment.model.js';
+import { CommunityVoteModel } from './community.service.js';
 import { CounterModel } from './counter.model.js';
 import { IssueModel } from './issue.model.js';
 import { IssueHistoryModel } from './issueHistory.model.js';
@@ -207,6 +208,84 @@ describe('Phase 6 Issue Workflow State Machine, Proof Upload, Comments & Staff Q
     };
   }
   const cities = ['Bengaluru', 'Chandigarh'];
+  it('verifies independent reports without changing official workflow or revealing voters', async () => {
+    const people = await Promise.all(
+      ['reporter', 'one', 'two', 'three', 'four', 'five'].map((name) =>
+        loginAs(app, { name: 'Local ' + name, email: name + '@example.invalid', role: 'CITIZEN' }),
+      ),
+    );
+    const reporter = people[0]!;
+    const response = await request(app)
+      .post('/api/v1/issues')
+      .set('Cookie', reporter.cookieHeader)
+      .set('X-CSRF-Token', reporter.csrf)
+      .send({
+        title: 'Community road test',
+        description: 'A broken section of road by the local park.',
+        category: 'ROADS_POTHOLES',
+        severity: 'HIGH',
+        coordinates: [76.804797, 30.758046],
+        locationSource: 'MANUAL_PIN',
+        address: {},
+        images: [],
+      })
+      .expect(201);
+    const { issue } = response.body as { issue: PublicIssueDetail };
+    const path = '/api/v1/issues/' + issue.publicId;
+    const vote = (index: number, value: string) =>
+      request(app)
+        .put(path + '/community-resolution')
+        .set('Cookie', people[index]!.cookieHeader)
+        .set('X-CSRF-Token', people[index]!.csrf)
+        .send({ vote: value });
+    const detail = async (index?: number) => {
+      const req = request(app).get(path);
+      if (index !== undefined) req.set('Cookie', people[index]!.cookieHeader);
+      const res = await req.expect(200);
+      return (res.body as { issue: PublicIssueDetail }).issue;
+    };
+    expect((await detail(0)).communityResolution?.canVote).toBe(false);
+    await vote(0, 'FIXED').expect(403);
+    await vote(1, 'INVALID').expect(400);
+    await vote(1, 'FIXED').expect(200);
+    await vote(1, 'FIXED').expect(200);
+    await vote(2, 'FIXED').expect(200);
+    expect((await detail()).communityResolution).toMatchObject({ fixed: 2, verified: false });
+    await vote(3, 'FIXED').expect(200);
+    await vote(4, 'OPEN').expect(200);
+    const publicDetail = await detail();
+    expect(publicDetail.status).toBe('SUBMITTED');
+    expect(publicDetail.communityResolution).toEqual({
+      fixed: 3,
+      open: 1,
+      verified: true,
+      myVote: null,
+      canVote: false,
+    });
+    expect((await detail(4)).communityResolution?.myVote).toBe('OPEN');
+    const list = await request(app).get('/api/v1/issues').expect(200);
+    expect(list.body).toMatchObject({ items: [{ communityVerified: true }] });
+    await vote(5, 'OPEN').expect(200);
+    expect((await detail()).communityVerified).toBe(false);
+    await vote(5, 'WITHDRAW').expect(200);
+    expect((await detail()).communityVerified).toBe(true);
+    await vote(3, 'OPEN').expect(200);
+    expect((await detail()).communityResolution).toMatchObject({
+      fixed: 2,
+      open: 2,
+      verified: false,
+    });
+    await CommunityVoteModel.updateOne({ userId: people[2]!.id }, { observedAt: new Date(0) });
+    expect((await detail()).communityResolution?.fixed).toBe(1);
+    await UserModel.updateOne({ _id: people[1]!.id }, { isEmailVerified: false });
+    await vote(1, 'OPEN').expect(403);
+    expect((await detail()).communityResolution?.fixed).toBe(0);
+    await IssueModel.updateOne({ _id: issue.id }, { routingStatus: 'AUTHORITY_ACTIVE' });
+    await vote(2, 'FIXED').expect(409);
+    expect((await detail()).communityResolution).toBeUndefined();
+    await IssueModel.updateOne({ _id: issue.id }, { visibility: 'HIDDEN_PENDING_REVIEW' });
+    await vote(2, 'OPEN').expect(404);
+  }, 30000);
   it('Chandigarh routes all six categories and computes deadlines on new reports', async () => {
     const coordinates = await setupPilot();
     const citizen = await loginAs(app, {
