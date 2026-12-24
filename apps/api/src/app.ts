@@ -141,7 +141,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const requireAuth = createRequireAuth(authConfig.jwtAccessSecret);
   const optionalAuth = createOptionalAuth(authConfig.jwtAccessSecret);
   const captchaMiddleware = createCaptchaMiddleware(options.captchaConfig ?? { provider: 'none' });
-  const securityContactEmail = options.securityContactEmail ?? 'security@civicconnect.example.in';
+  const securityContactEmail = options.securityContactEmail;
+  const securityContactExpiresAt = new Date(Date.now() + 180 * 86_400_000).toISOString();
   const metrics =
     options.metrics ??
     createMetricsBundle({
@@ -227,14 +228,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(sanitizeInputMiddleware);
 
   app.get('/.well-known/security.txt', (_req, res) => {
+    if (!securityContactEmail || securityContactEmail === 'security@civicconnect.example.in') {
+      res.status(404).type('text/plain').send('Security contact has not been configured.\n');
+      return;
+    }
     res
       .type('text/plain; charset=utf-8')
       .send(
         [
           `Contact: mailto:${securityContactEmail}`,
-          'Expires: 2027-12-31T23:59:59.000Z',
+          `Expires: ${securityContactExpiresAt}`,
           'Preferred-Languages: en, hi',
-          `Policy: ${authConfig.appOrigin}/about`,
         ].join('\n') + '\n',
       );
   });

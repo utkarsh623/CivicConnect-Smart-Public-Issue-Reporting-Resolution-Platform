@@ -31,7 +31,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/(health|ready)(?:\?|$)/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/(health|ready)(?:\?|$)/, /^\/\.well-known\//],
       },
     }),
   ],
@@ -62,6 +62,10 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/ready': {
+        target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
+        changeOrigin: true,
+      },
+      '/.well-known/security.txt': {
         target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
         changeOrigin: true,
       },

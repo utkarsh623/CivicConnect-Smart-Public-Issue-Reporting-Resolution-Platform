@@ -62,4 +62,17 @@ describe('API env config validation', () => {
 
     expect(() => loadEnv({ ...validEnv, S3_ENDPOINT: 'not-a-url' })).toThrow(/S3_ENDPOINT/);
   });
+
+  it('requires a Turnstile secret when enabled and accepts an empty optional security contact', () => {
+    expect(() =>
+      loadEnv({ ...validEnv, CAPTCHA_PROVIDER: 'turnstile', CAPTCHA_SECRET_KEY: '  ' }),
+    ).toThrow(/CAPTCHA_SECRET_KEY/);
+    expect(
+      loadEnv({ ...validEnv, CAPTCHA_PROVIDER: 'turnstile', CAPTCHA_SECRET_KEY: 'test-secret' })
+        .CAPTCHA_SECRET_KEY,
+    ).toBe('test-secret');
+    expect(
+      loadEnv({ ...validEnv, SECURITY_CONTACT_EMAIL: '' }).SECURITY_CONTACT_EMAIL,
+    ).toBeUndefined();
+  });
 });

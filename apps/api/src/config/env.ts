@@ -84,7 +84,11 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
-  SECURITY_CONTACT_EMAIL: z.string().email().default('security@civicconnect.example.in'),
+  SECURITY_CONTACT_EMAIL: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined)
+    .pipe(z.string().email().optional()),
   SENTRY_DSN: z
     .string()
     .optional()
@@ -99,6 +103,16 @@ const envSchema = z.object({
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
 });
 
+const validatedEnvSchema = envSchema.superRefine((env, ctx) => {
+  if (env.CAPTCHA_PROVIDER === 'turnstile' && !env.CAPTCHA_SECRET_KEY) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['CAPTCHA_SECRET_KEY'],
+      message: 'Required when CAPTCHA_PROVIDER is turnstile',
+    });
+  }
+});
+
 export type AppEnv = z.infer<typeof envSchema>;
 
 export function loadEnv(rawEnv: Record<string, string | undefined> = process.env): AppEnv {
@@ -106,7 +120,7 @@ export function loadEnv(rawEnv: Record<string, string | undefined> = process.env
     rawEnv.API_PORT === undefined && rawEnv.PORT !== undefined
       ? { ...rawEnv, API_PORT: rawEnv.PORT }
       : rawEnv;
-  const parsed = envSchema.safeParse(normalized);
+  const parsed = validatedEnvSchema.safeParse(normalized);
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`)

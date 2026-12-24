@@ -91,6 +91,11 @@ describe('Phase 9 Hardening — CSP, security.txt, CAPTCHA & Moderation Queue', 
     expect(secTxt.status).toBe(200);
     expect(secTxt.text).toContain('Contact: mailto:sec@civicconnect.example.in');
     expect(secTxt.text).toContain('Preferred-Languages: en, hi');
+    const expiry = secTxt.text.match(/^Expires: (.+)$/m)?.[1];
+    expect(Date.parse(expiry ?? '')).toBeGreaterThan(Date.now());
+    await request(createApp({ enableHttpLogs: false }))
+      .get('/.well-known/security.txt')
+      .expect(404);
 
     const health = await request(app).get('/api/v1/health');
     expect(health.headers['x-powered-by']).toBeUndefined();

@@ -14,6 +14,10 @@
     reverse_proxy api:4000
   }
 
+  handle /.well-known/security.txt {
+    reverse_proxy api:4000
+  }
+
   handle {
     reverse_proxy web:8080
   }
