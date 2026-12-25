@@ -75,6 +75,52 @@ test('allows readiness to warm up once and stays quiet when the retry succeeds',
   assert.deepEqual(waits, [60000]);
 });
 
+function rateLimited(retryAfter) {
+  return checkDemo(
+    async () =>
+      new globalThis.Response(null, {
+        status: 429,
+        headers: retryAfter ? { 'retry-after': retryAfter } : {},
+      }),
+  );
+}
+
+test('backs off on 429 and respects both forms of Retry-After', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 25) });
+  for (const [header, expected] of [
+    [undefined, 90000],
+    ['bad value', 90000],
+    ['10', 90000],
+    ['150', 150000],
+    ['Fri, 25 Dec 2026 00:03:00 GMT', 180000],
+  ]) {
+    let attempts = 0;
+    const waits = [];
+    await monitor({
+      probe: () => (++attempts === 1 ? rateLimited(header) : probe()),
+      wait: (ms) => waits.push(ms),
+      notify: () => assert.fail('Unexpected alert'),
+    });
+    assert.deepEqual(waits, [expected]);
+    assert.equal(attempts, 2);
+  }
+});
+
+test('defers a long cooldown without retrying early or claiming two failures', async () => {
+  const alerts = [];
+  await assert.rejects(
+    monitor({
+      probe: () => rateLimited('3600'),
+      wait: () => assert.fail('Unexpected retry'),
+      notify: (message) => alerts.push(message),
+    }),
+    /Retry deferred/,
+  );
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0], /readiness — HTTP 429/);
+  assert.doesNotMatch(alerts[0], /twice|3600/);
+});
+
 test('reports each failed stage without exposing network errors or remote bodies', async () => {
   const alerts = [];
   let attempts = 0;
