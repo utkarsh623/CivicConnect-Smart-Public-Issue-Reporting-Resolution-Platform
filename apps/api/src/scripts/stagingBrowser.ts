@@ -112,6 +112,15 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
           false,
         );
         assert.equal(errors.length, 0);
+        step = 'cross-tab sign out';
+        const account = await context.newPage();
+        await account.goto(base + '/account', { waitUntil: 'domcontentloaded' });
+        await account.getByText('Email verified', { exact: true }).waitFor();
+        if (width < 600) await page.locator('[aria-controls="main-navigation"]').click();
+        await page.getByRole('button', { name: 'Sign Out', exact: true }).click();
+        await account.waitForURL(base + '/login**');
+        await account.getByRole('heading', { name: 'Sign in to CivicConnect' }).waitFor();
+        await account.close();
         console.log('Browser journey passed at width', width);
       } catch {
         // Do not log URLs containing verification tokens or the contents of the mailbox.

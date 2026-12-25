@@ -118,6 +118,13 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
       ).toBeInTheDocument();
     });
     expect(await screen.findByText(/session 123456/i)).toBeInTheDocument();
+    const key = 'civicconnect.sessionChanged';
+    expect(localStorage.getItem(key)).toMatch(/^[a-f0-9-]{36}$/);
+    fireEvent(window, new StorageEvent('storage', { key }));
+    expect(
+      await screen.findByRole('heading', { name: /sign in to civicconnect/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/session 123456/i)).toBeNull();
   });
 
   it('blocks CITIZEN from /staff via RoleGuard and validates Register consent rules', async () => {

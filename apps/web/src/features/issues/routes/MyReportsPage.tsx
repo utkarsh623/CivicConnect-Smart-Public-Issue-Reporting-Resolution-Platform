@@ -1,15 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { fetchMyIssues } from '../api/issuesApi';
 import { IssueCard } from '../components/IssueCard';
-import { loadQueuedReports, type OfflineQueuedReport } from '../lib/offlineDraftQueue';
+import { isReportQueueChange, loadQueuedReports } from '../lib/offlineDraftQueue';
 
 export function MyReportsPage({ userId }: { userId: string | undefined }) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
-  const [queued] = useState<OfflineQueuedReport[]>(() => loadQueuedReports(userId));
+  const [queuedCount, setQueuedCount] = useState(() => loadQueuedReports(userId).length);
+  useEffect(() => {
+    const update = (event: StorageEvent) => {
+      if (isReportQueueChange(event.key, userId)) setQueuedCount(loadQueuedReports(userId).length);
+    };
+    window.addEventListener('storage', update);
+    return () => window.removeEventListener('storage', update);
+  }, [userId]);
 
   const myQuery = useQuery({
     queryKey: ['me', 'issues', userId, page],
@@ -35,10 +42,10 @@ export function MyReportsPage({ userId }: { userId: string | undefined }) {
         </Link>
       </section>
 
-      {queued.length > 0 && (
+      {queuedCount > 0 && (
         <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs dark:border-amber-800 dark:bg-amber-950/50">
           <p className="font-semibold">
-            {t('issues.queuedTitle')}: {queued.length}{' '}
+            {t('issues.queuedTitle')}: {queuedCount}{' '}
             <Link to="/report" className="underline">
               {t('issues.syncQueued')}
             </Link>

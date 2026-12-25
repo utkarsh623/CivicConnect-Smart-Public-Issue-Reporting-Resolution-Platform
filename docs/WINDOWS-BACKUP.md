@@ -2,6 +2,12 @@
 
 This job is independent of Render and Atlas snapshots. The signed-in Windows user needs Node 24, network access to the existing cluster and a working Atlas connection. Keep the PC online. Windows Task Scheduler runs at 08:00 local time, catches up missed starts when available and retries failures three times at 30-minute intervals. It does not send mail. Check the **Last Run Result** of **CivicConnect Daily Encrypted Backup** and the timestamp in `%LOCALAPPDATA%\CivicConnectBackup\status.txt`. A stale file or nonzero result needs investigation.
 
+## Read-only health check
+
+Run `powershell.exe -NoProfile -File scripts/check-backup.ps1` from the checkout after the task finishes. The command checks Task Scheduler, the status timestamp and the latest archive's name, size and modification time. It fails if either timestamp is over 30 hours old or the next run is missing. Archive dates use UTC. An early morning backup in India can have the previous calendar date.
+
+Use `-SelfTest` to check failure detection with synthetic metadata. Neither check reads credentials, decrypts data, changes scheduled tasks or contacts Atlas. A passing status cannot establish recoverability. Use the separate restore test below to check archive contents.
+
 ## Local installation
 
 Use Windows PowerShell from the project root. Install the project dependencies for restore tests. Extract the [Windows x64 Database Tools archive](https://fastdl.mongodb.org/tools/db/mongodb-database-tools-windows-x86_64-100.20.1.zip) under `%LOCALAPPDATA%\CivicConnectBackup` with its versioned directory intact. Verify SHA256 `5a1a8aa2c87ca0685ffdcad403601b110d495d44afe579473b8f75ec46621c80` before extraction.

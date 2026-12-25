@@ -1,7 +1,7 @@
 name: Isolated staging rehearsal
 on:
   push:
-    branches: [codex/staging-browser-qa, codex/pilot-readiness]
+    branches: [codex/staging-browser-qa, codex/pilot-readiness, codex/session-backup-checks]
   workflow_dispatch:
 
 permissions:
