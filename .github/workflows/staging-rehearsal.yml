@@ -1,7 +1,7 @@
 name: Isolated staging rehearsal
 on:
   push:
-    branches: [codex/staging-browser-qa]
+    branches: [codex/staging-browser-qa, codex/pilot-readiness]
   workflow_dispatch:
 
 permissions:
@@ -38,6 +38,7 @@ jobs:
         run: |
           node --test scripts/monitor-demo.test.mjs
           npm run staging:check
+          ./node_modules/.bin/tsx apps/api/src/scripts/loadSmoke.ts
       - name: Desktop and mobile Chrome with public Turnstile test keys
         env:
           STAGING_REDIS_PORT: ${{ job.services.cache.ports[6379] }}

@@ -21,3 +21,4 @@ export * from './schemas/moderation.schema.js';
 export * from './schemas/notification.schema.js';
 export * from './schemas/smart.schema.js';
 export * from './policies/rbac.policy.js';
+export * from './telemetry.js';

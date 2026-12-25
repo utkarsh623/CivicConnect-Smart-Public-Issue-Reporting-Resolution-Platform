@@ -1,10 +1,8 @@
+import { scrubTelemetry } from '@civicconnect/shared';
 import * as Sentry from '@sentry/react';
 
 export function scrubWebSentryEvent<T extends Sentry.Event>(event: T): T {
-  if (event.user) {
-    delete event.user.email;
-    delete event.user.ip_address;
-  }
+  scrubTelemetry(event);
   return event;
 }
 
@@ -18,6 +16,7 @@ export function initWebSentry(dsnOverride?: string): boolean {
     dsn,
     environment: import.meta.env.MODE,
     beforeSend: (event) => scrubWebSentryEvent(event),
+    beforeSendTransaction: (event) => scrubWebSentryEvent(event),
   });
 
   return true;

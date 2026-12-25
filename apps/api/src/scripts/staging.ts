@@ -39,6 +39,7 @@ try {
   const app = createApp({
     nodeEnv: 'test',
     enableHttpLogs: false,
+    rateLimitConfig: smoke ? { issueCreateMax: 3 } : undefined,
     webDist: resolve(
       import.meta.dirname,
       '../../../web/build',
@@ -142,6 +143,8 @@ try {
         user?: { isEmailVerified: boolean };
         error?: { code: string };
         issue?: { publicId: string };
+        report?: { id: string };
+        items?: Array<{ id: string }>;
       };
     }
     await api('/auth/csrf', 200);
@@ -180,6 +183,36 @@ try {
     const id = (await api('/issues', 201, report, submit)).issue?.publicId;
     assert(id);
     assert.equal((await api('/issues/' + id, 200)).issue?.publicId, id);
+    assert.equal((await api('/issues', 429, report, submit)).error?.code, 'RATE_LIMITED');
+    const targetId = (JSON.parse(issues) as { items: Array<{ publicId: string }> }).items[0]
+      ?.publicId;
+    assert(targetId?.startsWith('CC-SEED'));
+    const flag = {
+      targetType: 'ISSUE',
+      targetId,
+      reason: 'SPAM_OR_SCAM',
+      details: 'Synthetic spam report',
+    };
+    const reportId = (await api('/reports', 201, flag)).report?.id;
+    assert(reportId);
+    await api('/reports', 409, flag);
+    await api('/moderation/queue', 403);
+    const decision = '/moderation/' + reportId + '/decision';
+    const hide = { action: 'HIDE_CONTENT', note: 'Hidden pending review' };
+    await api(decision, 403, hide);
+    jar.clear();
+    await api('/auth/csrf', 200);
+    await api('/auth/login', 200, {
+      email: 'demo.admin@civicconnect.example.in',
+      password: 'DemoUser1234!',
+    });
+    const queue = await api('/moderation/queue?status=PENDING', 200);
+    assert(queue.items?.some((entry) => entry.id === reportId));
+    await api(decision, 200, hide);
+    await get('/api/v1/issues/' + targetId, 404);
+    await api(decision, 200, { action: 'RESTORE_CONTENT', note: 'False positive' });
+    await get('/api/v1/issues/' + targetId, 200);
+    console.log('Report throttling, duplicate flags, moderation access, hide and restore passed.');
     console.log(
       'Local signup, captured verification, simulated challenges and report retrieval passed.',
     );
