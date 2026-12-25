@@ -191,7 +191,7 @@ describe('Phase 2 Auth, CSRF, Rotation, Lockout, IDOR & 6-Role RBAC Matrix', () 
     const email = 'rotation@example.invalid';
     const { res, jar } = await registerUser(original, email);
     expect(res.status).toBe(201);
-    expect((await UserModel.findOne({ email }))?.consent?.privacyVersion).toBe('2026-12-r2');
+    expect((await UserModel.findOne({ email }))?.consent?.privacyVersion).toBe('2026-12-r3');
     await request(original)
       .get('/api/v1/auth/me')
       .set('Cookie', buildCookieHeader(jar))

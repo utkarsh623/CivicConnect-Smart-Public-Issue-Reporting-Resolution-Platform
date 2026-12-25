@@ -24,6 +24,17 @@ The staging-rehearsal workflow runs on the QA branches listed in its push filter
 
 Run `node --test scripts/monitor-demo.test.mjs` to simulate downtime, deliver a sanitized alert to a temporary HTTP receiver on loopback, and check recovery without a duplicate alert. The actual monitor writes a GitHub Actions error annotation on persistent failure. External delivery is disabled.
 
+### Device evidence still needed
+
+WebKit uses a simulated GPS denial, a city preset, a second tab and a reload to check draft persistence. Chrome counts issue creation requests to check that a queued report sends nothing offline and submits once after reconnect. Neither emulates native camera permissions or a phone OS terminating the app.
+
+Use a disposable fixture and synthetic data. Run the following on both Android Chrome and iPhone Safari, recording commit, OS, browser version, result and failure step. Use only an approved isolated test origin. Keep public sharing, live submissions and email disabled.
+
+1. Install from the browser, reopen from the home screen and confirm that the report page fits the viewport.
+2. Capture an image of a blank surface. Cancel a second selection. Deny GPS and select a city manually.
+3. Add a title, switch apps and return. Check that the draft and photo survived. Remove the photo and check again after reload.
+4. Go offline, queue one synthetic report and close the app. Reopen offline and check the cached page. Reconnect, sign in if needed and sync once. Check for one receipt and an empty queue after reload.
+
 ## Restore drill
 
 `npm run backup:check` creates a temporary BSON file from synthetic collections, verifies its SHA-256, starts a second empty MongoDB, rebuilds indexes from application models, and compares the restored records and index definitions byte for byte. The temporary archive is removed after the run. The drill checks 17 collections including empty collections and their indexes. It restores synthetic reports, comments, votes and history, then verifies that a restored citizen vote contributes to the Still open count. It does not back up Atlas, Redis or R2. The separate Windows backup job has passed an isolated restore of an encrypted Atlas export. It depends on a signed-in PC with network access and an allowed IP.

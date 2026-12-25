@@ -4,6 +4,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
+import { defaultPrivacyVersion } from './config/env.js';
 import type { CookieConfig } from './lib/cookies.js';
 import { AppError, notFound } from './lib/errors.js';
 import { logger as defaultLogger } from './lib/logger.js';
@@ -113,7 +114,7 @@ function resolveAuthConfig(
     refreshDays: overrides?.refreshDays ?? 30,
     appOrigin: overrides?.appOrigin ?? 'http://localhost:5173',
     termsVersion: overrides?.termsVersion ?? '2026-12',
-    privacyVersion: overrides?.privacyVersion ?? '2026-12-r2',
+    privacyVersion: overrides?.privacyVersion ?? defaultPrivacyVersion,
     cookieSecure: overrides?.cookieSecure ?? nodeEnv === 'production',
     cookieDomain: overrides?.cookieDomain,
   };

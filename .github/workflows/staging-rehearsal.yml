@@ -8,6 +8,7 @@ on:
         codex/session-backup-checks,
         codex/pilot-validation,
         codex/r2-continuity,
+        codex/pilot-audit-dec25,
       ]
   workflow_dispatch:
 
@@ -44,6 +45,8 @@ jobs:
         run: |
           bash scripts/prepare-cloud-backup.sh --test
           PATH="$PWD/dist/backup-tools:$PATH" node --test scripts/cloud-backup.test.cjs
+      - name: Verify signing key rotation and privacy notice in isolation
+        run: npm test -- apps/api/src/modules/auth/auth.rbac.test.ts apps/web/src/features/moderation/Moderation.test.tsx
       - name: Verify candidate and local alert receiver
         env:
           STAGING_REDIS_PORT: ${{ job.services.cache.ports[6379] }}

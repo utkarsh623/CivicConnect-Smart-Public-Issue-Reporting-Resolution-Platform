@@ -77,9 +77,10 @@ test('offline R2 stand-in verifies encrypted readback, retention and isolated re
   const metadata = new Map([[stale, { job: 'civicconnect-mongo-v1', day: '2026-12-18' }]]);
   let writes = 0,
     corrupt = true;
+  const permittedDeletes = new Set([stale]);
   const client = {
     async send(command) {
-      const { Bucket, Key, Body, IfNoneMatch, Prefix } = command.input;
+      const { Bucket, Key, Body, IfNoneMatch, Prefix, ContinuationToken } = command.input;
       assert.equal(Bucket, 'civicconnect-media');
       switch (command.constructor.name) {
         case 'GetObjectCommand': {
@@ -101,12 +102,20 @@ test('offline R2 stand-in verifies encrypted readback, retention and isolated re
           files.set(Key, Body);
           metadata.set(Key, command.input.Metadata);
           return {};
-        case 'ListObjectsV2Command':
+        case 'ListObjectsV2Command': {
           assert.equal(Prefix, prefix);
-          return { Contents: [...files.keys()].map((Key) => ({ Key })) };
+          const keys = [...files.keys()].sort();
+          const start = Number(ContinuationToken ?? 0);
+          const end = start + 3;
+          return {
+            Contents: keys.slice(start, end).map((Key) => ({ Key })),
+            NextContinuationToken: end < keys.length ? String(end) : undefined,
+          };
+        }
         case 'DeleteObjectCommand':
-          assert.equal(Key, stale);
+          assert(permittedDeletes.delete(Key));
           files.delete(Key);
+          metadata.delete(Key);
           return {};
         default:
           throw new Error('unexpected storage call');
@@ -132,10 +141,24 @@ test('offline R2 stand-in verifies encrypted readback, retention and isolated re
     files.delete(name);
     assert.equal((await runDaily(config, day)).created, true);
     assert.equal(writes, 2);
+    // Cross a year boundary with a full week of real encrypted fixture dumps.
+    const week = [name];
+    for (let offset = 1; offset <= 7; offset++) {
+      const now = new Date(day.getTime() + offset * 86400000);
+      const date = now.toISOString().slice(0, 10);
+      if (offset === 7) permittedDeletes.add(name);
+      const result = await runDaily(config, now);
+      assert.deepEqual(result, { date, created: true, expired: offset === 7 ? 1 : 0 });
+      week.push(prefix + 'atlas-' + date + '.ccbak');
+      if (week.length > 7) week.shift();
+      assert.deepEqual([...files.keys()].sort(), [...keep, ...week].sort());
+    }
+    assert.equal(permittedDeletes.size, 0);
+    assert.equal(writes, 9);
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cc-test-'));
     try {
       const file = path.join(dir, 'test.ccbak');
-      await fs.writeFile(file, files.get(name));
+      await fs.writeFile(file, files.get(week.at(-1)));
       await verify(file, key, true);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });

@@ -47,6 +47,8 @@ export function PrivacyPage() {
       <ul className="mt-4 list-disc space-y-3 pl-5 text-sm text-slate-700 dark:text-slate-300">
         <li>{t('legal.publicData')}</li>
         <li>{t('legal.deviceData')}</li>
+        <li>{t('legal.voteData')}</li>
+        <li>{t('legal.deletionData')}</li>
         <li>{t('legal.services')}</li>
       </ul>
       <LegalDraftNotice />

@@ -78,11 +78,17 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
         step = 'service worker installation';
         await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
         step = 'offline queue';
+        let reportPosts = 0;
+        page.on('request', (request) => {
+          if (request.method() === 'POST' && request.url() === base + '/api/v1/issues')
+            reportPosts++;
+        });
         await context.setOffline(true);
         await page.waitForFunction(() => !navigator.onLine);
         await page.getByRole('button', { name: 'Submit Civic Report' }).click();
         const queued = page.getByText(/Offline Reports Ready to Sync/);
         await queued.waitFor();
+        assert.equal(reportPosts, 0);
         step = 'offline reopening';
         const reopened = await context.newPage();
         await reopened.goto(base + '/report', { waitUntil: 'domcontentloaded' });
@@ -107,6 +113,7 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
         await page.getByText(title, { exact: true }).first().waitFor();
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.getByText(title, { exact: true }).first().waitFor();
+        assert.equal(reportPosts, 1);
         assert.equal(
           await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1),
           false,

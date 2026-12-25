@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const defaultPrivacyVersion = '2026-12-r3';
+
 const optionalBoolFromString = z
   .enum(['true', 'false'])
   .optional()
@@ -57,7 +59,7 @@ const envSchema = z.object({
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
   EMAIL_FROM: z.string().min(3).default('CivicConnect <no-reply@civicconnect.example.in>'),
   TERMS_VERSION: z.string().min(1).default('2026-12'),
-  PRIVACY_VERSION: z.string().min(1).default('2026-12-r2'),
+  PRIVACY_VERSION: z.string().min(1).default(defaultPrivacyVersion),
   S3_ENDPOINT: z
     .string()
     .optional()

@@ -524,6 +524,8 @@
   "legal": {
     "draftNotice": "Draft notice: This policy text is a starting point prepared for engineering review. Obtain formal legal review before public launch.",
     "privacyTitle": "Privacy Policy",
+    "voteData": "We store your latest community vote with your account ID, report ID and time. Only votes from the last 30 days count. Older votes and withdrawal records can remain stored. The public sees totals.",
+    "deletionData": "Deleting your account disables sign-in and replaces your name and email. Reports, photos and text you posted can remain public. Encrypted database backups can still contain earlier details. The pilot aims to keep seven days of backups. Cleanup runs after a successful backup check.",
     "privacyBody": "CivicConnect stores your name, email, password hash and consent record to manage your account. You can export account data or request account deletion in Account & Sessions. This service is for adults.",
     "publicData": "Your report text, photos and map pin are public. Choosing Anonymous hides your name only. Leave out contact details and private addresses.",
     "deviceData": "Cookies keep you signed in and protect requests. This browser stores language, theme, drafts and offline reports, including locations. On a shared device, clear drafts and check the offline queue before leaving. Clearing site data can erase unsent reports.",

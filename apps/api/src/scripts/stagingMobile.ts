@@ -46,6 +46,42 @@ export async function runMobileChecks(base: string) {
     await thumbnail.waitFor();
     await page.getByRole('button', { name: 'Remove', exact: true }).tap();
     await thumbnail.waitFor({ state: 'hidden' });
+    // Exercise the permission-denied path without prompting for real GPS.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: {
+          getCurrentPosition(_success: unknown, reject: (error: { code: number }) => void) {
+            reject({ code: 1 });
+          },
+        },
+      });
+    });
+    const next = page.getByRole('button', { name: 'Continue', exact: true });
+    await next.tap();
+    await page.getByRole('button', { name: 'Use my current GPS' }).tap();
+    await page
+      .getByText(/GPS unavailable or permission denied/)
+      .first()
+      .waitFor();
+    await page.getByRole('button', { name: /Mumbai/ }).tap();
+    await next.tap();
+    const title = page.locator('#issue-title');
+    const draft = 'Staging pavement repair';
+    await title.fill(draft);
+    const other = await context.newPage();
+    await other.goto(base + '/privacy', { waitUntil: 'domcontentloaded' });
+    await other.getByText(/encrypted database backups/i).waitFor();
+    await other.close();
+    await page.bringToFront();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    assert.equal(await title.inputValue(), draft);
+    await page
+      .getByRole('button', { name: /Category & Photos/i })
+      .first()
+      .tap();
+    await page.locator('#issue-photos').waitFor();
+    await thumbnail.waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Switch to dark mode' }).tap();
     await page.getByRole('button', { name: 'Switch language to Hindi' }).tap();
     await page.locator('html.dark[lang="hi"]').waitFor();
@@ -59,7 +95,7 @@ export async function runMobileChecks(base: string) {
     );
     assert.deepEqual(errors, []);
     console.log(
-      'Mobile WebKit login, socket notification, image preview, draft recovery, removal, Hindi and dark mode passed.',
+      'Mobile WebKit login, notification, photo, GPS fallback, draft recovery, removal, Hindi and dark mode passed.',
     );
   } finally {
     await browser.close();
