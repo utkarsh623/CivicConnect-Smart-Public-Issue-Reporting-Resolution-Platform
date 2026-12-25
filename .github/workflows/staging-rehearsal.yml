@@ -7,6 +7,7 @@ on:
         codex/pilot-readiness,
         codex/session-backup-checks,
         codex/pilot-validation,
+        codex/r2-continuity,
       ]
   workflow_dispatch:
 
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   rehearsal:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       cache:
@@ -39,6 +40,10 @@ jobs:
           npm ci
           npm run build --workspace=@civicconnect/shared
           npm run staging:build
+      - name: Test encrypted backup and recovery with synthetic data and in-memory storage
+        run: |
+          bash scripts/prepare-cloud-backup.sh --test
+          PATH="$PWD/dist/backup-tools:$PATH" node --test scripts/cloud-backup.test.cjs
       - name: Verify candidate and local alert receiver
         env:
           STAGING_REDIS_PORT: ${{ job.services.cache.ports[6379] }}

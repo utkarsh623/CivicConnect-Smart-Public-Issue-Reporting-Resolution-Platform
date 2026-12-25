@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
 const { Writable } = require('node:stream');
-const root = path.join(process.env.LOCALAPPDATA, 'CivicConnectBackup');
-const bin = path.join(root, 'mongodb-database-tools-windows-x86_64-100.20.1', 'bin');
+const root =
+  process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA, 'CivicConnectBackup') : null;
+const bin = root && path.join(root, 'mongodb-database-tools-windows-x86_64-100.20.1', 'bin');
 const magic = Buffer.from('CCBACK01');
 const day = () => new Date().toISOString().slice(0, 10);
 function requireOk(value) {
@@ -28,7 +29,11 @@ function source(uri) {
   return { uri: clean, password };
 }
 function tool(name, args) {
-  const child = spawn(path.join(bin, name + '.exe'), args, { windowsHide: true, timeout: 1800000 });
+  const child = spawn(bin ? path.join(bin, name + '.exe') : name, args, {
+    windowsHide: true,
+    timeout: 1800000,
+    env: bin ? process.env : { PATH: process.env.PATH, LANG: 'C.UTF-8' },
+  });
   let log = '';
   child.stderr.setEncoding('utf8').on('data', (chunk) => {
     log = (log + chunk).slice(-256000);
@@ -85,8 +90,8 @@ function expired(names, today) {
   const cutoff = new Date(Date.parse(today) - 6 * 86400000).toISOString().slice(0, 10);
   return names.filter((n) => /^atlas-\d{4}-\d{2}-\d{2}\.ccbak$/.test(n) && n.slice(6, 16) < cutoff);
 }
-async function dump({ uri, password }, key, folder) {
-  const today = day();
+async function dump({ uri, password }, key, folder, date = day()) {
+  const today = date;
   const file = path.join(folder, 'atlas-' + today + '.ccbak');
   const temp = file + '.' + randomBytes(8).toString('hex') + '.partial';
   if (fs.existsSync(file)) {
@@ -121,6 +126,7 @@ async function dump({ uri, password }, key, folder) {
   return file;
 }
 async function main() {
+  requireOk(root);
   let data = '';
   for await (const chunk of process.stdin) data += chunk;
   const { uri, secret } = JSON.parse(data);

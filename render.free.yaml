@@ -7,8 +7,8 @@ services:
     plan: free
     region: singapore
     autoDeployTrigger: 'off'
-    buildCommand: HUSKY=0 MONGOMS_DISABLE_POSTINSTALL=1 npm ci --include=dev && npm run build
-    startCommand: node apps/api/dist/server.js
+    buildCommand: HUSKY=0 MONGOMS_DISABLE_POSTINSTALL=1 npm ci --include=dev && npm run build && bash scripts/prepare-cloud-backup.sh
+    startCommand: node --require ./scripts/start-cloud-backup.cjs apps/api/dist/server.js
     healthCheckPath: /ready
     envVars:
       - key: NODE_VERSION
