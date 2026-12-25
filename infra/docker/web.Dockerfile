@@ -1,5 +1,5 @@
 # Multi-stage Dockerfile for CivicConnect Web (Vite + Caddy static server)
-FROM node:24.18.0-alpine AS base
+FROM node:26.15.1-alpine AS base
 WORKDIR /app
 
 COPY package.json package-lock.json tsconfig.base.json ./

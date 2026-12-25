@@ -1,5 +1,5 @@
 # Multi-stage Dockerfile for CivicConnect API
-FROM node:24.18.0-alpine AS base
+FROM node:26.15.1-alpine AS base
 WORKDIR /app
 
 # Install workspace manifests for layer-cached dependency installation
@@ -26,7 +26,7 @@ COPY apps/api apps/api
 RUN npm run build --workspace=@civicconnect/shared && npm run build --workspace=@civicconnect/api
 
 # Hardened production runtime (non-root user)
-FROM node:24.18.0-alpine AS runner
+FROM node:26.15.1-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
