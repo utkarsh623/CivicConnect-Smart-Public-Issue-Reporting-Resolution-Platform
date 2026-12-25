@@ -20,6 +20,14 @@ const maxBytes = 32 * 1024 * 1024;
 const digest = (data) => createHash('sha256').update(data).digest('hex');
 const failureStages = new WeakMap();
 
+function isPilot(env) {
+  return (
+    env.RENDER_EXTERNAL_HOSTNAME === 'civicconnect-demo-b5yh.onrender.com' &&
+    env.RENDER_GIT_BRANCH === 'main' &&
+    env.IS_PULL_REQUEST !== 'true'
+  );
+}
+
 function configure(env) {
   assert(env.S3_BUCKET === bucket && !env.S3_PUBLIC_BASE_URL);
   assert(/^https:\/\/[a-f0-9]{32}\.r2\.cloudflarestorage\.com\/?$/i.test(env.S3_ENDPOINT));
@@ -136,4 +144,4 @@ function schedule(run, log, clock = () => new Date()) {
   void tick();
   return { tick, stop: () => clearInterval(timer) };
 }
-module.exports = { configure, runDaily, schedule, prefix };
+module.exports = { isPilot, configure, runDaily, schedule, prefix };

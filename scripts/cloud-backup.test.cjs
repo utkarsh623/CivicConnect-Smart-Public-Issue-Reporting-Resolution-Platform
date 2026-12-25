@@ -4,8 +4,21 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { randomBytes } = require('node:crypto');
-const { configure, runDaily, schedule, prefix } = require('./cloud-backup.cjs');
+const { isPilot, configure, runDaily, schedule, prefix } = require('./cloud-backup.cjs');
 const { isolated, verify } = require('./atlas-restore.cjs');
+
+test('backup runs only on the intended Render hostname and main branch', () => {
+  const env = {
+    RENDER_EXTERNAL_HOSTNAME: 'civicconnect-demo-b5yh.onrender.com',
+    RENDER_GIT_BRANCH: 'main',
+    RENDER_SERVICE_NAME: 'civicconnect-demo-b5yh',
+  };
+  assert.equal(isPilot(env), true);
+  assert.equal(isPilot({ ...env, IS_PULL_REQUEST: 'true' }), false);
+  assert.equal(isPilot({ ...env, RENDER_GIT_BRANCH: 'staging' }), false);
+  assert.equal(isPilot({ ...env, RENDER_EXTERNAL_HOSTNAME: 'other.onrender.com' }), false);
+  assert.equal(isPilot({ RENDER_SERVICE_NAME: 'civicconnect-demo' }), false);
+});
 
 test('opt-in configuration rejects non-R2 storage and invalid keys', () => {
   assert.throws(() => configure({}));
