@@ -29,6 +29,7 @@ const redis = redisPort ? createRedisClient('redis://127.0.0.1:' + redisPort) : 
 const mongo = await MongoMemoryServer.create();
 const server = createServer();
 let hub: RealtimeHub | undefined;
+let stage = 'fixture setup';
 try {
   await connectMongo(mongo.getUri());
   if (redis) await connectRedis(redis);
@@ -111,10 +112,12 @@ try {
     assert.equal(result.status, status, path + ' returned ' + result.status);
     return result;
   };
+  stage = 'web bundle';
   const html = await (await get('/report')).text();
   const asset = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
   assert(asset, 'Missing frontend bundle');
   assert.match((await get(asset)).headers.get('content-type') ?? '', /javascript/);
+  stage = 'readiness and metrics';
   const readiness = (await (await get('/ready', redis ? 200 : 503)).json()) as { checks: unknown };
   assert.deepEqual(readiness.checks, { mongo: 'up', redis: redis ? 'up' : 'down' });
   const issues = await (await get('/api/v1/issues?limit=10')).text();
@@ -127,10 +130,12 @@ try {
   assert.equal(mailer.sent.length, 0);
   console.log('Staging UI, reports, metrics and access checks passed.', readiness.checks);
   if (mobile) {
+    stage = 'mobile WebKit';
     const { runMobileChecks } = await import('./stagingMobile.js');
     await runMobileChecks(base);
     assert.equal(mailer.sent.length, 0);
   } else if (browser) {
+    stage = 'Chrome';
     const { runBrowserChecks } = await import('./stagingBrowser.js');
     await runBrowserChecks(base, mailer);
   } else if (smoke) {
@@ -165,6 +170,7 @@ try {
         items?: Array<{ id: string }>;
       };
     }
+    stage = 'citizen registration';
     await api('/auth/csrf', 200);
     const citizen = {
       name: 'Staging Citizen',
@@ -185,6 +191,7 @@ try {
     assert(token);
     await api('/auth/verify-email', 200, { token });
     assert.equal((await api('/auth/me', 200)).user?.isEmailVerified, true);
+    stage = 'report creation and throttling';
     const report = {
       title: 'Staging road test',
       description: 'A broken section of road near the local park.',
@@ -205,6 +212,7 @@ try {
     const targetId = (JSON.parse(issues) as { items: Array<{ publicId: string }> }).items[0]
       ?.publicId;
     assert(targetId?.startsWith('CC-SEED'));
+    stage = 'moderation';
     const flag = {
       targetType: 'ISSUE',
       targetId,
@@ -234,6 +242,7 @@ try {
     console.log(
       'Local signup, captured verification, simulated challenges and report retrieval passed.',
     );
+    stage = 'database recovery';
     await disconnectMongo();
     const failure = (await (await get('/ready', 503)).json()) as { checks: { mongo: string } };
     assert.equal(failure.checks.mongo, 'down');
@@ -247,6 +256,10 @@ try {
     console.log('Local staging with synthetic data only at ' + base + ' . Stop with Ctrl+C.');
     await Promise.race([once(process, 'SIGINT'), once(process, 'SIGTERM')]);
   }
+} catch (error) {
+  // Only fixed stage names are suitable for public workflow annotations.
+  if (process.env.GITHUB_ACTIONS) console.error('::error::Isolated staging failed at ' + stage);
+  throw error;
 } finally {
   await hub?.close();
   server.close();

@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import { connectMongo, disconnectMongo } from '../lib/mongo.js';
+import { IssueModel } from '../modules/issues/issue.model.js';
 import { seedSyntheticIssues } from './seedIssuesService.js';
 import { seedIndiaGeoAndDemoAuthorities } from './seedService.js';
 
@@ -15,6 +16,8 @@ function percentile(sorted: number[], pct: number): number {
 async function main(): Promise<void> {
   const mongo = await MongoMemoryServer.create();
   await connectMongo(mongo.getUri());
+  // Include the same indexes on slow and fast runners before starting the timer.
+  await IssueModel.init();
   await seedIndiaGeoAndDemoAuthorities({ nodeEnv: 'test' });
   await seedSyntheticIssues({ nodeEnv: 'test', count: 500 });
 
@@ -73,7 +76,10 @@ async function main(): Promise<void> {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await disconnectMongo();
   await mongo.stop();
-  if (errors > 0) process.exit(1);
+  if (errors > 0) {
+    console.error('::error::Loopback benchmark failed on %d of %d requests', errors, totalReqs);
+    process.exitCode = 1;
+  }
 }
 
 void main();

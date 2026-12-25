@@ -47,13 +47,14 @@ jobs:
           PATH="$PWD/dist/backup-tools:$PATH" node --test scripts/cloud-backup.test.cjs
       - name: Verify signing key rotation and privacy notice in isolation
         run: npm test -- apps/api/src/modules/auth/auth.rbac.test.ts apps/web/src/features/moderation/Moderation.test.tsx
-      - name: Verify candidate and local alert receiver
+      - name: Test local alert receiver and deployment checks
+        run: node --test scripts/monitor-demo.test.mjs scripts/check-deploy.test.mjs
+      - name: Check isolated API, moderation and recovery
         env:
           STAGING_REDIS_PORT: ${{ job.services.cache.ports[6379] }}
-        run: |
-          node --test scripts/monitor-demo.test.mjs scripts/check-deploy.test.mjs
-          npm run staging:check
-          ./node_modules/.bin/tsx apps/api/src/scripts/loadSmoke.ts
+        run: npm run staging:check
+      - name: Benchmark synthetic reports on loopback
+        run: ./node_modules/.bin/tsx apps/api/src/scripts/loadSmoke.ts
       - name: Mobile WebKit with synthetic photos and local notifications
         env:
           STAGING_REDIS_PORT: ${{ job.services.cache.ports[6379] }}
