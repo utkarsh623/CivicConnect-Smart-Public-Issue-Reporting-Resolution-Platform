@@ -664,6 +664,41 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
     expect(await screen.findByText(/audit history timeline/i)).toBeInTheDocument();
   });
 
+  it('updates My Reports when another tab queues and then syncs a report', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          Response.json(
+            url.endsWith('/auth/me') ? { user: VERIFIED_USER } : { items: [], total: 0 },
+          ),
+        ),
+      ),
+    );
+    renderAt('/my-reports');
+    await screen.findByRole('heading', { name: /my submitted reports/i });
+    const entry = enqueueOfflineReport(
+      {
+        title: SAMPLE_ISSUE.title,
+        description: SAMPLE_ISSUE.description,
+        category: 'STREETLIGHTS',
+        severity: 'HIGH',
+        coordinates: [77.59, 12.97],
+        locationSource: 'GPS',
+        address: {},
+        images: [],
+        anonymousDisplay: true,
+      },
+      VERIFIED_USER.id,
+    );
+    const key = 'cc_issue_offline_queue_v1:' + VERIFIED_USER.id;
+    fireEvent(window, new StorageEvent('storage', { key }));
+    expect(await screen.findByText(/offline reports ready to sync: 1/i)).toBeInTheDocument();
+    removeQueuedReport(entry.localId, VERIFIED_USER.id);
+    fireEvent(window, new StorageEvent('storage', { key }));
+    expect(screen.queryByText(/offline reports ready to sync/i)).toBeNull();
+  });
+
   it('filters public issues list, views issue timeline detail, and loads /my-reports', async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -763,6 +798,7 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
       vi.fn(() => Promise.resolve({ width: 2000, height: 1000, close: mockClose })),
     );
     const ctxSpy = { drawImage: vi.fn() };
+    let supportsWebp = true;
     const origCreateElement = document.createElement.bind(document);
     vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
       if (tag === 'canvas') {
@@ -770,7 +806,12 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
           width: 0,
           height: 0,
           getContext: () => ctxSpy,
-          toBlob: (cb: BlobCallback) => cb(new Blob(['tiny-webp'], { type: 'image/webp' })),
+          toBlob: (cb: BlobCallback, type: string) =>
+            cb(
+              new Blob(['tiny'], {
+                type: !supportsWebp && type === 'image/webp' ? 'image/png' : type,
+              }),
+            ),
         } as unknown as HTMLCanvasElement;
       }
       return origCreateElement(tag);
@@ -780,6 +821,10 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
     expect(compressed.contentType).toBe('image/webp');
     expect(compressed.compressedSize).toBeLessThan(compressed.originalSize);
     expect(mockClose).toHaveBeenCalledTimes(1);
+    supportsWebp = false;
+    const fallback = await compressIssueImage(bigFile);
+    expect(fallback.contentType).toBe('image/jpeg');
+    expect(fallback.blob.type).toBe(fallback.contentType);
     vi.restoreAllMocks();
 
     // Test 404 branch on missing issue detail

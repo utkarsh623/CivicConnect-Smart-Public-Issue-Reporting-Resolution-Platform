@@ -96,9 +96,24 @@ describe('Phase 10 Observability — Prometheus /metrics, Sentry Init & Data Ret
     expect(initApiSentry({ dsn: '', environment: 'test' })).toBe(false);
 
     const scrubbed = scrubApiSentryEvent({
+      spans: [
+        {
+          span_id: '1234567890123456',
+          trace_id: '1'.repeat(32),
+          start_timestamp: 1,
+          status: 'ok',
+          description: 'private',
+          data: { body: 'private' },
+        },
+      ],
       request: {
+        data: { password: 'private' },
+        query_string: 'token=private',
+        url: '/reset?token=private',
         cookies: { cc_access: 'secret' },
         headers: {
+          Authorization: 'Bearer private',
+          'X-Captcha-Token': 'private',
           authorization: 'Bearer secret',
           cookie: 'cc_access=secret',
           'x-csrf-token': 'csrf',
@@ -108,6 +123,8 @@ describe('Phase 10 Observability — Prometheus /metrics, Sentry Init & Data Ret
       user: { id: 'u1', email: 'secret@example.in', ip_address: '1.2.3.4' },
     });
     expect(scrubbed.request?.cookies).toBeUndefined();
+    expect(JSON.stringify(scrubbed)).not.toContain('private');
+    expect(scrubbed.request.url).toBe('/reset');
     expect(scrubbed.request?.headers?.authorization).toBeUndefined();
     expect(scrubbed.request?.headers?.cookie).toBeUndefined();
     expect(scrubbed.request?.headers?.['x-csrf-token']).toBeUndefined();

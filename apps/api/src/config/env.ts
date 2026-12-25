@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const defaultPrivacyVersion = '2026-12-r3';
+
 const optionalBoolFromString = z
   .enum(['true', 'false'])
   .optional()
@@ -57,7 +59,7 @@ const envSchema = z.object({
     .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
   EMAIL_FROM: z.string().min(3).default('CivicConnect <no-reply@civicconnect.example.in>'),
   TERMS_VERSION: z.string().min(1).default('2026-12'),
-  PRIVACY_VERSION: z.string().min(1).default('2026-12'),
+  PRIVACY_VERSION: z.string().min(1).default(defaultPrivacyVersion),
   S3_ENDPOINT: z
     .string()
     .optional()
@@ -104,6 +106,20 @@ const envSchema = z.object({
 });
 
 const validatedEnvSchema = envSchema.superRefine((env, ctx) => {
+  if (env.NODE_ENV === 'production') {
+    const seen = new Set<string>();
+    for (const key of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'CSRF_SECRET'] as const) {
+      const value = env[key].trim();
+      if (value.length < 32 || /^replace-with-local-dev-/i.test(value) || seen.has(value)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: 'Use a unique production signing secret of at least 32 characters',
+        });
+      }
+      seen.add(value);
+    }
+  }
   if (env.CAPTCHA_PROVIDER === 'turnstile' && !env.CAPTCHA_SECRET_KEY) {
     ctx.addIssue({
       code: 'custom',

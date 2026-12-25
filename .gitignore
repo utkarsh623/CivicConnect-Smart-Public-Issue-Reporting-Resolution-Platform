@@ -21,3 +21,8 @@ Thumbs.db
 playwright-report/
 test-results/
 .vite/
+
+# Encrypted database exports
+*.ccbak
+*.ccbak.*.partial
+*.dpapi

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { mkdtempDisposable } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
 import type { MemoryMailer } from '../lib/mailer.js';
 
@@ -20,6 +23,7 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
       const context = await browser.newContext({
         viewport: { width, height: 812 },
         locale: 'en-IN',
+        permissions: [],
         hasTouch: width < 600,
         isMobile: width < 600,
         serviceWorkers: 'allow',
@@ -58,6 +62,12 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
         await page.goto(base + '/report', { waitUntil: 'domcontentloaded' });
         const next = page.getByRole('button', { name: 'Continue', exact: true });
         await next.click();
+        step = 'GPS denied and manual fallback';
+        await page.getByRole('button', { name: 'Use my current GPS' }).click();
+        await page
+          .getByText(/GPS unavailable or permission denied/)
+          .first()
+          .waitFor();
         await page.getByRole('button', { name: /Mumbai/ }).click();
         await next.click();
         const title = 'Test street repair ' + width;
@@ -68,11 +78,17 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
         step = 'service worker installation';
         await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
         step = 'offline queue';
+        let reportPosts = 0;
+        page.on('request', (request) => {
+          if (request.method() === 'POST' && request.url() === base + '/api/v1/issues')
+            reportPosts++;
+        });
         await context.setOffline(true);
         await page.waitForFunction(() => !navigator.onLine);
         await page.getByRole('button', { name: 'Submit Civic Report' }).click();
         const queued = page.getByText(/Offline Reports Ready to Sync/);
         await queued.waitFor();
+        assert.equal(reportPosts, 0);
         step = 'offline reopening';
         const reopened = await context.newPage();
         await reopened.goto(base + '/report', { waitUntil: 'domcontentloaded' });
@@ -97,11 +113,21 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
         await page.getByText(title, { exact: true }).first().waitFor();
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.getByText(title, { exact: true }).first().waitFor();
+        assert.equal(reportPosts, 1);
         assert.equal(
           await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1),
           false,
         );
         assert.equal(errors.length, 0);
+        step = 'cross-tab sign out';
+        const account = await context.newPage();
+        await account.goto(base + '/account', { waitUntil: 'domcontentloaded' });
+        await account.getByText('Email verified', { exact: true }).waitFor();
+        if (width < 600) await page.locator('[aria-controls="main-navigation"]').click();
+        await page.getByRole('button', { name: 'Sign Out', exact: true }).click();
+        await account.waitForURL(base + '/login**');
+        await account.getByRole('heading', { name: 'Sign in to CivicConnect' }).waitFor();
+        await account.close();
         console.log('Browser journey passed at width', width);
       } catch {
         // Do not log URLs containing verification tokens or the contents of the mailbox.
@@ -114,5 +140,30 @@ export async function runBrowserChecks(base: string, mailer: MemoryMailer) {
     }
   } finally {
     await browser.close();
+  }
+  // A second process must boot from disk without a warm tab or network.
+  const profile = await mkdtempDisposable(join(tmpdir(), 'cc-staging-'));
+  try {
+    for (const offline of [false, true]) {
+      const context = await chromium.launchPersistentContext(profile.path, {
+        channel: 'chrome',
+        headless: true,
+        offline,
+      });
+      try {
+        const page = await context.newPage();
+        await page.goto(base + '/report', { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+        if (offline) {
+          assert.equal(await page.evaluate(() => navigator.onLine), false);
+          await page.getByText(/You appear to be offline/).waitFor();
+          console.log('Offline app shell loaded after Chrome restart.');
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await profile.remove();
   }
 }

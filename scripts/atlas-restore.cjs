@@ -68,7 +68,15 @@ async function verify(file, key, fixture) {
   });
 }
 async function main() {
-  if (process.argv[2] === 'drill') {
+  if (process.argv[2] === 'cloud') {
+    const file = process.argv[3];
+    assert(file && file.endsWith('.ccbak'));
+    let secret = '';
+    for await (const chunk of process.stdin) secret += chunk;
+    const key = Buffer.from(secret.trim(), 'base64');
+    assert.equal(key.length, 32);
+    await verify(file, key, false);
+  } else if (process.argv[2] === 'drill') {
     const key = randomBytes(32);
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-drill-'));
     try {
@@ -106,7 +114,9 @@ async function main() {
     await verify(path.join(root, file), key, false);
   } else throw new Error('Missing mode');
 }
-main().catch((e) => {
-  console.error('Restore test failed', process.argv[2] === 'drill' ? e.stack : '');
-  process.exitCode = 1;
-});
+module.exports = { isolated, verify };
+if (require.main === module)
+  main().catch((e) => {
+    console.error('Restore test failed', process.argv[2] === 'drill' ? e.stack : '');
+    process.exitCode = 1;
+  });

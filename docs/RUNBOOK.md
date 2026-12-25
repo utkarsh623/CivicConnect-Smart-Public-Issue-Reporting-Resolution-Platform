@@ -33,18 +33,20 @@ docker compose up --build
    - Verify `curl -fsS https://<api-host>/ready` returns `{"ok":true,...,"mongo":"up","redis":"up"}`.
    - Record incident timeline and root cause before re-promoting.
 
-## 4. Backup & Restore Drill (Measured RTO / RPO)
+## 4. Backup and restore
 
-- **Target RPO:** ≤ 24 h (scheduled daily Atlas snapshot / `mongodump --uri="$MONGO_URI" --archive=backup.gz --gzip` to a separate restricted bucket).
-- **Restore command:** `mongorestore --uri="$TARGET_MONGO_URI" --archive=backup.gz --gzip --drop`.
-- **Automated parity drill:** Run `npx tsx apps/api/src/scripts/backupDrill.ts` monthly to verify logical export/restore parity and measure RTO (Phase 10 baseline output recorded in Phase 10 report).
-- **Note:** Atlas production continuous backups + point-in-time restore drill must be repeated on staging once live credentials are provisioned.
+The Windows task creates a local encrypted MongoDB archive and retains seven UTC dates. It requires a signed-in PC with network access and an allowed Atlas address. Daily recovery is a target, not a guarantee. No off-device copy, continuous Atlas backup or photo recovery is assumed.
 
-## 5. Secret Rotation & Revoking All Sessions
+1. Follow [Windows backup health checks](WINDOWS-BACKUP.md#read-only-health-check) to check the last result, next run and latest archive. Investigate missed runs before reporting success.
+2. From the checkout, run `powershell.exe -NoProfile -File scripts/run-backup.ps1 -RestoreTest` to test the actual encrypted archive against a temporary loopback database. Record the backup date, elapsed time, collection, document and index counts. Never point the drill at a shared database.
+3. Run `npm run backup:check` separately for synthetic parity testing. This does not prove the current archive is recoverable. Obtain approval before any production restore, role change or off-device transfer.
 
-- **Rotate `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET`:** Update secrets in Render, trigger redeploy. All existing access/refresh cookies invalidate immediately; users re-authenticate cleanly.
-- **Revoke all sessions manually:** Run `db.refreshtokens.updateMany({ revokedAt: null }, { $set: { revokedAt: new Date() } })` against Atlas (or rotate `JWT_REFRESH_SECRET`).
-- **Rotate `METRICS_AUTH_TOKEN`, `CSRF_SECRET`, `S3_*`, `SMTP_*`:** Update Render env group + Prometheus scrape bearer token in sync, then redeploy.
+## 5. Signing key rotation
+
+1. Rehearse locally with `npm test -- apps/api/src/modules/auth/auth.rbac.test.ts apps/web/src/lib/apiClient.test.ts`. Confirm previous access, refresh and CSRF tokens fail and a new sign-in succeeds.
+2. Before release, verify that the deployed client can recover from a rejected CSRF cookie. Review any explicit PRIVACY_VERSION setting against the policy revision. Check for in-flight uploads and agree on a sign-in interruption with the owner.
+3. With approval, provision independent random values for JWT_ACCESS_SECRET, JWT_REFRESH_SECRET and CSRF_SECRET in the secret store. Never paste values into logs or tickets. Production startup rejects duplicated signing secrets and sample placeholders. Keep unrelated credentials separate.
+4. After rollout, verify the deployed revision and readiness. Test a new session only with authorization. Key rotation invalidates previously signed tokens on updated servers. It does not delete stored session records or guarantee immediate disconnection of open sockets. Do not reuse compromised keys during rollback.
 
 ## 6. Abuse Wave Response
 

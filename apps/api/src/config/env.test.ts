@@ -50,6 +50,20 @@ describe('API env config validation', () => {
     expect(() => loadEnv({ ...validEnv, CSRF_SECRET: undefined })).toThrow(/CSRF_SECRET/);
   });
 
+  it('rejects shared and sample production signing keys without exposing values', () => {
+    const production = { ...validEnv, NODE_ENV: 'production' };
+    expect(loadEnv(production).NODE_ENV).toBe('production');
+    for (const value of [
+      validEnv.JWT_ACCESS_SECRET,
+      'replace-with-local-dev-csrf-secret-min-32-chars',
+      ' '.repeat(32),
+    ]) {
+      const parse = () => loadEnv({ ...production, CSRF_SECRET: value });
+      expect(parse).toThrow(/CSRF_SECRET/);
+      expect(parse).not.toThrow(value);
+    }
+  });
+
   it('parses optional S3 config and rejects invalid S3 URLs', () => {
     const withEmptyS3 = loadEnv({
       ...validEnv,

@@ -53,7 +53,8 @@ export async function compressIssueImage(file: File): Promise<CompressedPhotoRes
     const webpBlob = await new Promise<Blob | null>((resolve) => {
       canvas.toBlob((out) => resolve(out), 'image/webp', 0.8);
     });
-    if (webpBlob && webpBlob.size > 0 && webpBlob.size <= file.size) {
+    // Canvas may return PNG when the requested encoder is unavailable.
+    if (webpBlob?.type === 'image/webp' && webpBlob.size > 0 && webpBlob.size <= file.size) {
       return {
         blob: webpBlob,
         contentType: 'image/webp',
@@ -65,7 +66,7 @@ export async function compressIssueImage(file: File): Promise<CompressedPhotoRes
     const jpegBlob = await new Promise<Blob | null>((resolve) => {
       canvas.toBlob((out) => resolve(out), 'image/jpeg', 0.82);
     });
-    if (jpegBlob && jpegBlob.size > 0 && jpegBlob.size < file.size) {
+    if (jpegBlob?.type === 'image/jpeg' && jpegBlob.size > 0 && jpegBlob.size < file.size) {
       return {
         blob: jpegBlob,
         contentType: 'image/jpeg',

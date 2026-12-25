@@ -13,6 +13,13 @@ interface AuthContextValue {
 
 const AUTH_ME_KEY = ['auth', 'me'] as const;
 const VERIFIED_EVENT = 'civicconnect.emailVerifiedAt';
+const SESSION_EVENT = 'civicconnect.sessionChanged';
+
+function clearAccountCache(client: ReturnType<typeof useQueryClient>) {
+  client.removeQueries({
+    predicate: ({ queryKey }) => !(queryKey[0] === 'auth' && queryKey[1] === 'me'),
+  });
+}
 
 export function notifyEmailVerified() {
   try {
@@ -31,6 +38,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: fetchMe,
     retry: false,
   });
+
+  useEffect(() => {
+    const onSessionChange = (event: StorageEvent) => {
+      if (event.key !== SESSION_EVENT) return;
+      // Drop the previous identity immediately, even in a background tab.
+      clearAccountCache(queryClient);
+      void queryClient.resetQueries({ queryKey: AUTH_ME_KEY, exact: true });
+    };
+    window.addEventListener('storage', onSessionChange);
+    return () => window.removeEventListener('storage', onSessionChange);
+  }, [queryClient]);
 
   const waitingForEmail = meQuery.data?.isEmailVerified === false;
   useEffect(() => {
@@ -61,9 +79,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A pending /me request or cached account data must not outlive a sign-in change.
     void queryClient.cancelQueries({ queryKey: AUTH_ME_KEY, exact: true });
     if (meQuery.data?.id !== user?.id) {
-      queryClient.removeQueries({
-        predicate: ({ queryKey }) => !(queryKey[0] === 'auth' && queryKey[1] === 'me'),
-      });
+      clearAccountCache(queryClient);
+      try {
+        // Only notify. Other tabs fetch their identity from the server.
+        localStorage.setItem(SESSION_EVENT, crypto.randomUUID());
+      } catch {
+        // Session changes in this tab still work with storage disabled.
+      }
     }
     queryClient.setQueryData(AUTH_ME_KEY, user);
   };

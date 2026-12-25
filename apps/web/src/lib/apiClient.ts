@@ -45,9 +45,9 @@ function readCookie(name: string): string | undefined {
 let csrfRequest: Promise<string | undefined> | undefined;
 let refreshRequest: Promise<boolean> | undefined;
 
-async function ensureCsrfToken(): Promise<string | undefined> {
+async function ensureCsrfToken(rejected?: string): Promise<string | undefined> {
   const existing = readCookie('cc_csrf');
-  if (existing) {
+  if (existing && existing !== rejected) {
     return existing;
   }
   csrfRequest ??= fetchCsrfToken().finally(() => {
@@ -110,6 +110,33 @@ export async function apiFetch<T>(
     });
 
   let response = await execute();
+
+  // A previous signing key can leave a well-formed but expired cookie. Only
+  // retry replayable authentication requests explicitly rejected before routing.
+  if (
+    response.status === 403 &&
+    method === 'POST' &&
+    typeof init.body === 'string' &&
+    [
+      '/auth/login',
+      '/auth/register',
+      '/auth/verify-email',
+      '/auth/reset-password',
+      '/auth/forgot-password',
+    ].includes(path)
+  ) {
+    const rejection = (await response
+      .clone()
+      .json()
+      .catch(() => undefined)) as { error?: { code?: string } } | undefined;
+    if (rejection?.error?.code === 'CSRF_INVALID') {
+      const fresh = await ensureCsrfToken(extraHeaders['X-CSRF-Token']);
+      if (fresh) {
+        extraHeaders['X-CSRF-Token'] = fresh;
+        response = await execute();
+      }
+    }
+  }
 
   if (
     response.status === 401 &&

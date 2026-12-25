@@ -30,6 +30,16 @@ Community resolution checks store the issue ID, account ID, latest response and 
 
 ## 4. Retention & Security
 
+The 2026-12-r3 candidate explains that account deletion anonymises the profile and revokes sessions. Reports, photos and free text can remain public. Account deletion does not remove a person from an existing encrypted snapshot. Both jobs target seven UTC dates, with cleanup after successful verification. Missed runs and separately downloaded recovery copies can extend retention. Limit access to recovery files and review downloaded copies separately.
+
+Before using a backup to recover a live service, reconcile deletions, withdrawn votes, consent history and revoked sessions against changes since the export. Keep outbound delivery disabled during any rehearsal. Restoring an older database can otherwise revive previously removed data.
+
+### Review for the project owner and counsel
+
+Check the proposed launch date against the [commencement notification](https://www.meity.gov.in/static/uploads/2025/11/c56ceae6c383460ca69577428d36828b.pdf) and [DPDP Rules](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf). Confirm applicable duties, retention periods, grievance and appeal handling, age checks, photo redaction and the handling of historical backups. Do not advertise compliance or publish an unmonitored contact. The engineering review does not provide formal legal sign-off.
+
+### Technical controls
+
 - Expired refresh tokens and single-use action tokens are purged via MongoDB TTL indexes.
 - Operational logs redact passwords, tokens, cookies, authorization headers, and emails.
 - IP addresses and User-Agent headers recorded in `AuditLog` / `IssueHistory` are stored as SHA-256 hashes only.

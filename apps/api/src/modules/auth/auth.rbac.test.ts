@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -183,6 +184,43 @@ describe('Phase 2 Auth, CSRF, Rotation, Lockout, IDOR & 6-Role RBAC Matrix', () 
       .set('X-CSRF-Token', 'forged.signature')
       .send({ email: 'a@b.in', password: 'ValidPass1234' });
     expect(forgedHeader.status).toBe(403);
+  });
+
+  it('rejects previous signing keys and accepts a fresh login after rotation', async () => {
+    const original = createApp({ enableHttpLogs: false, mailer });
+    const email = 'rotation@example.invalid';
+    const { res, jar } = await registerUser(original, email);
+    expect(res.status).toBe(201);
+    expect((await UserModel.findOne({ email }))?.consent?.privacyVersion).toBe('2026-12-r3');
+    await request(original)
+      .get('/api/v1/auth/me')
+      .set('Cookie', buildCookieHeader(jar))
+      .expect(200);
+    const secret = () => randomBytes(32).toString('hex');
+    const next = createApp({
+      enableHttpLogs: false,
+      mailer,
+      authConfig: {
+        jwtAccessSecret: secret(),
+        jwtRefreshSecret: secret(),
+        csrfSecret: secret(),
+      },
+    });
+    await request(next).get('/api/v1/auth/me').set('Cookie', buildCookieHeader(jar)).expect(401);
+    const post = (path: string) =>
+      request(next)
+        .post('/api/v1/auth/' + path)
+        .set('Cookie', buildCookieHeader(jar))
+        .set('X-CSRF-Token', jar.cc_csrf ?? '');
+    const credentials = { email, password: 'StrongPassword123' };
+    const denied = await post('login').send(credentials).expect(403);
+    expect((denied.body as { error: { code: string } }).error.code).toBe('CSRF_INVALID');
+    Object.assign(jar, await initCsrf(next));
+    await post('refresh').expect(401);
+    const login = await post('login').send(credentials).expect(200);
+    updateJar(jar, login.headers['set-cookie'] as string[] | undefined);
+    await request(next).get('/api/v1/auth/me').set('Cookie', buildCookieHeader(jar)).expect(200);
+    expect(mailer.sent).toHaveLength(1);
   });
 
   it('rotates refresh tokens and revokes entire family on reuse detection', async () => {

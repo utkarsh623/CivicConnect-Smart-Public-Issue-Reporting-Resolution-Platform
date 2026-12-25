@@ -6,7 +6,21 @@ import { join } from 'node:path';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { connectMongo, disconnectMongo } from '../lib/mongo.js';
+// Register even the models whose collections should be empty in this drill.
+import '../modules/apiKeys/apiKey.model.js';
+import '../modules/audit/auditLog.model.js';
+import '../modules/auth/actionToken.model.js';
+import '../modules/auth/refreshToken.model.js';
+import '../modules/config/scoringConfig.model.js';
+import { CommentModel } from '../modules/issues/comment.model.js';
+import { communityResults, CommunityVoteModel } from '../modules/issues/community.service.js';
+import '../modules/issues/counter.model.js';
 import { IssueModel } from '../modules/issues/issue.model.js';
+import { IssueHistoryModel } from '../modules/issues/issueHistory.model.js';
+import { UpvoteModel } from '../modules/issues/upvote.model.js';
+import '../modules/moderation/report.model.js';
+import '../modules/notifications/notification.model.js';
+import { UserModel } from '../modules/users/user.model.js';
 import { seedSyntheticIssues } from './seedIssuesService.js';
 import { seedIndiaGeoAndDemoAuthorities } from './seedService.js';
 
@@ -22,7 +36,6 @@ async function snapshot() {
   for (const name of collections) {
     const collection = db.collection(name);
     const documents = await collection.find().sort({ _id: 1 }).toArray();
-    if (!documents.length) continue;
     const indexes = (await collection.indexes()).sort((a, b) =>
       (a.name ?? '').localeCompare(b.name ?? ''),
     );
@@ -32,7 +45,40 @@ async function snapshot() {
 }
 
 async function prepareIndexes() {
-  for (const model of Object.values(mongoose.models)) await model.createIndexes();
+  for (const model of Object.values(mongoose.models)) {
+    await model.createCollection();
+    await model.createIndexes();
+  }
+}
+
+async function seedActivity() {
+  const citizen = await UserModel.findOne({ role: 'CITIZEN' }).orFail();
+  const issue = await IssueModel.findOne({
+    reportedBy: { $ne: citizen._id },
+    status: 'SUBMITTED',
+    routingStatus: 'NO_AUTHORITY_ONBOARDED',
+  }).orFail();
+  const link = { issueId: issue._id, userId: citizen._id };
+  await CommunityVoteModel.create({
+    ...link,
+    _id: issue._id.toString() + '-' + citizen._id.toString(),
+    vote: 'OPEN',
+    observedAt: new Date(),
+  });
+  await UpvoteModel.create(link);
+  await CommentModel.create({
+    ...link,
+    authorFirstName: 'Demo',
+    authorRole: 'CITIZEN',
+    body: 'Synthetic restore check',
+  });
+  await IssueHistoryModel.create({
+    issueId: issue._id,
+    actorId: issue.reportedBy,
+    actorRole: 'CITIZEN',
+    to: issue.status,
+  });
+  return issue._id;
 }
 
 async function main() {
@@ -46,9 +92,15 @@ async function main() {
     await seedIndiaGeoAndDemoAuthorities({ nodeEnv: 'test', includeDemoUsers: true });
     await seedSyntheticIssues({ nodeEnv: 'test', count: 250 });
     await prepareIndexes();
+    const issueId = await seedActivity();
     assert.equal(await IssueModel.countDocuments(), 250);
     const original = await snapshot();
-    assert(original.length > 1);
+    assert.deepEqual(
+      original.map(({ name }) => name),
+      Object.values(mongoose.models)
+        .map((model) => model.collection.name)
+        .sort(),
+    );
     const bytes = mongoose.mongo.BSON.serialize({ collections: original });
     const digest = createHash('sha256').update(bytes).digest('hex');
     await writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
@@ -68,9 +120,12 @@ async function main() {
     for (const { name, documents } of archive.collections) {
       const collection: mongoose.mongo.Collection = db.collection(name);
       assert.equal(await collection.countDocuments(), 0);
-      await collection.insertMany(documents);
+      if (documents.length) await collection.insertMany(documents);
     }
     const result = await snapshot();
+    const issue = await IssueModel.findById(issueId).orFail();
+    const votes = await communityResults([issue]);
+    assert.equal(votes.get(issueId.toString())?.open, 1, 'Restored citizen vote did not count');
     // Compare every field, BSON type and index definition without logging records.
     assert(
       disk.equals(mongoose.mongo.BSON.serialize({ collections: result })),
