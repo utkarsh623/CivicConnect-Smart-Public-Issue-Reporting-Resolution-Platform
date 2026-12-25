@@ -6,6 +6,8 @@ This job is independent of Render and Atlas snapshots. The signed-in Windows use
 
 Run `powershell.exe -NoProfile -File scripts/check-backup.ps1` from the checkout after the task finishes. The command checks Task Scheduler, the status timestamp and the latest archive's name, size and modification time. It fails if either timestamp is over 30 hours old or the next run is missing. Archive dates use UTC. An early morning backup in India can have the previous calendar date.
 
+The check also lists missing dates and files too short to contain a complete encrypted archive for the seven UTC days ending on the latest verified archive date. An incomplete first week produces a warning. Add `-RequireFullWeek` to fail on any gap. A 7/7 count describes filenames and file sizes only. Verify recovery separately.
+
 Use `-SelfTest` to check failure detection with synthetic metadata. Neither check reads credentials, decrypts data, changes scheduled tasks or contacts Atlas. A passing status cannot establish recoverability. Use the separate restore test below to check archive contents.
 
 ## Local installation

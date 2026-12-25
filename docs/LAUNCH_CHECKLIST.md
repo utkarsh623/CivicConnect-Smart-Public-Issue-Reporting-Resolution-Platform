@@ -9,7 +9,7 @@
 | Citizen reports | Create a report, add photos and a map pin, track progress and vote on community resolution | Chrome restarted offline successfully. Physical devices remain untested                                                |
 | Accounts        | Login, email verification, account sessions and role-based dashboards                      | Captured verification and cross-tab state passed with test keys. Production challenges remain separate                 |
 | Administration  | National metrics, moderation and authority management are implemented                      | Chandigarh routing uses a [local test boundary](CHANDIGARH_PILOT.md). There is no confirmed official pilot partnership |
-| Hosting         | Render serves the app with MongoDB, Redis and persistent private R2 storage                | Windows backup and isolated restore passed. Rollback and alert delivery remain open                                    |
+| Hosting         | Render serves the app with MongoDB, Redis and persistent private R2 storage                | Render staging rollback, external alerts and off-device recovery remain open                                           |
 | Public launch   | Independent platform disclosure and public policy pages are available                      | Finish policy review, support arrangements, provider capacity review and secret rotation checks                        |
 
 ### Email verification checks
@@ -22,7 +22,8 @@ See [isolated staging, restore and monitoring](STAGING.md) for commands, evidenc
 
 - [x] A synthetic image and thumbnail survived a Render restart and a subsequent deployment with matching SHA-256 digests. The private R2 bucket allows browser PUT requests from the pilot origin only. The app can still serve processed images to anyone with the image URL. Avoid uploading personal or sensitive evidence for tests.
 - [x] The public origin serves the report form, status, privacy, terms, accessibility, community guidelines, service worker and manifest. Unauthenticated metrics requests receive HTTP 403.
-- [ ] Confirm the monitored security contact. The pilot returned HTTP 404 for `/.well-known/security.txt` during the pre-launch check.
+- [x] The pilot served revision `e3bbd79` after the QA merge. [CI](https://github.com/utkarsh623/civic-connect/actions/runs/51776630751) passed and the [demo probe](https://github.com/utkarsh623/civic-connect/actions/runs/51776630724) passed on retry. The initial failure did not identify the failed check. Recheck the exact revision after every deployment.
+- [ ] **Physical devices** — Use isolated test data and existing test accounts. On Android Chrome and iPhone Safari, check installation, camera selection, denied GPS with manual pin fallback, draft recovery after backgrounding, offline restart and one queued submission after reconnect. Record the build, OS, browser and outcome without personal data. Keep real production submissions and mail out of this test.
 - [x] The Render pilot has a dedicated Managed Turnstile widget restricted to the pilot hostname, with pre-clearance disabled. The frontend uses `VITE_TURNSTILE_SITE_KEY` at build time. Only the API uses `CAPTCHA_SECRET_KEY` and `CAPTCHA_PROVIDER=turnstile`. Rebuild the web app when changing the site key. Keep `APP_ORIGIN` aligned with the exact widget hostname.
 - [x] Exercise registration, memory-only verification, simulated single-use challenges, report creation and retrieval against temporary MongoDB.
 - [x] Rehearse registration, reporting and offline sync in Chrome using public Turnstile test keys, isolated data and in-memory verification. Desktop and mobile viewport checks passed.
@@ -36,10 +37,12 @@ If verification times out, compare the Render deployment commit with the intende
 ## Launch Readiness Items
 
 - [x] **Honest "independent platform" disclosure visible on site, README and emails** — Active in `AppShell` banner, `HomePage`, `TermsPage`, `README.md`, and `renderNotificationEmail` HTML/text templates (alongside the **112** emergency banner).
-- [ ] **Privacy, Terms, Community Guidelines live; legal review done or risk explicitly accepted** — Draft bilingual pages (`/privacy`, `/terms`, `/community-guidelines`, `/accessibility`) and [PRIVACY.md](PRIVACY.md) are live in code; **formal legal review (DPDP Act 2023 + current Rules, grievance officer name/SLA, takedown timelines) is still pending before public launch**.
+- [ ] **Formal policy review** — Draft bilingual pages (`/privacy`, `/terms`, `/community-guidelines`, `/accessibility`) and [PRIVACY.md](PRIVACY.md) are live in code; **formal legal review (DPDP Act 2023 + current Rules, grievance officer name/SLA, takedown timelines) is still pending before public launch**.
 - [x] **Encrypted export and isolated restore** — The Windows job restored an Atlas export to a disposable database. Collection, document and index totals matched the source. This check covered MongoDB only.
 - [x] **Local backup health** — The [Windows status check](WINDOWS-BACKUP.md#read-only-health-check) verifies the task result, next scheduled run and local archive freshness without accessing the database.
 - [x] **Mobile WebKit automation** — A synthetic photo, draft reload, in-app notification, Hindi and dark mode are covered on a touch viewport. See [device coverage](STAGING.md#browser-and-rollback-rehearsal).
+- [x] **Isolated restore coverage** — The synthetic drill compares 17 collections and their indexes, then checks that a restored community vote is counted.
+- [ ] **Seven-day history** — After seven daily runs use `scripts/check-backup.ps1 -RequireFullWeek` and verify the latest archive separately. An expired Atlas access entry or changed outbound IP can interrupt future runs.
 - [ ] **Backup continuity** — The current job depends on the PC and Atlas network access. Prepare independent storage and rehearse recovery after device loss before public launch.
 - [x] **Local alert delivery** — A loopback receiver got one sanitized alert after two failed probes. A successful retry stayed quiet.
 - [ ] **Alerts fire to a real channel (tested)** — Prometheus alert rules ([`infra/prometheus/alerts.yml`](../infra/prometheus/alerts.yml)) and Grafana dashboard ([`civicconnect-api.json`](../infra/grafana/provisioning/dashboards/civicconnect-api.json)) are provisioned. **Routing alerts to your real email/Telegram/Slack and confirming a test alert arrives is pending hosting setup.**
@@ -51,14 +54,14 @@ If verification times out, compare the Render deployment commit with the intende
 - [x] **Local load smoke test** — `loadSmoke.ts` completed 600 requests with 20 concurrent clients, 500 synthetic issues, zero errors and a 104.1 ms p95. Measure staging separately before estimating live capacity.
 - [x] **Isolated rollback** — GitHub Actions checks out the previous baseline in a disposable runner and repeats readiness checks.
 - [ ] **Render staging rollback** — Procedure documented in [RUNBOOK.md](RUNBOOK.md#3-rollback) and wired into `.github/workflows/deploy.yml` smoke-check failure alert. **Rehearse once on Render staging.**
-- [ ] **Support/contact email monitored; vulnerability disclosure page live** — Set `SECURITY_CONTACT_EMAIL` to an inbox the project owner monitors. The API publishes `/.well-known/security.txt` when a contact is configured. The combined Render service and Caddy reverse proxy serve the API's file on the public origin. A separately hosted static frontend needs its own disclosure file on its public origin. Confirm the grievance contact separately.
+- [ ] **Monitored support and security contacts** — Set `SECURITY_CONTACT_EMAIL` to an inbox the project owner monitors. The API publishes `/.well-known/security.txt` when a contact is configured. The combined Render service and Caddy reverse proxy serve the API's file on the public origin. A separately hosted static frontend needs its own disclosure file on its public origin. Confirm the grievance contact separately.
 - [x] **Browser storage and diagnostics review** — Access and refresh cookies are HttpOnly. The CSRF cookie is script-readable. Local storage holds language, theme, a verification timestamp, draft reports and the offline queue. Review shared-device risks before collecting real reports. Optional Sentry filters remove request bodies, query strings, navigation history and span details. Turnstile and map tiles use external providers.
 - [x] **Privacy notice revision 2026-12-r2** — Registration links to the terms and privacy notice. English and Hindi warnings explain public map pins, uploads and local drafts. Existing accounts retain their original consent record.
-- [ ] **Consent review** — Confirm privacy notices and storage disclosures with counsel before launch or adding analytics.
+- [ ] **Capacity and cost review** — Confirm hosting, database, storage and tile provider limits against anticipated traffic before opening the pilot to a wider audience. Avoid load tests on the live demo.
 
 ## Pre-Launch Legal Review Brief (Questions for Counsel)
 
-1. Confirm whether India's **DPDP Act, 2023** and notified Rules require appointing a named Grievance Officer + published SLA on `/privacy` for an independent civic-tech prototype.
+1. Review the privacy notice, consent and storage disclosures. Confirm whether India's **DPDP Act, 2023** and notified Rules require appointing a named Grievance Officer + published SLA on `/privacy` for an independent civic-tech prototype.
 2. Confirm whether photos uploaded to public issue reports require mandatory automated face/number-plate blurring before publication in your launch jurisdiction.
 3. Review `/terms` intermediary/safe-harbour language and takedown appeal steps under applicable Indian IT Rules.
 4. Confirm minimum age verification wording (currently self-declared 18+ checkbox on registration).
