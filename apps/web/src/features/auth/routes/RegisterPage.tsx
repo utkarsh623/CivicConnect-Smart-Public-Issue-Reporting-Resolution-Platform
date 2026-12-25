@@ -143,6 +143,14 @@ export function RegisterPage() {
         </div>
 
         <div className="space-y-2 pt-1 text-xs">
+          <div className="flex flex-wrap gap-4 text-sm text-teal-700 underline dark:text-teal-300">
+            <Link to="/terms" target="_blank" rel="noopener noreferrer">
+              {t('legal.termsTitle')}
+            </Link>
+            <Link to="/privacy" target="_blank" rel="noopener noreferrer">
+              {t('legal.privacyTitle')}
+            </Link>
+          </div>
           <label className="flex items-start gap-2">
             <input type="checkbox" {...register('acceptTerms')} className="mt-0.5 h-4 w-4" />
             <span>{t('auth.acceptTermsLabel')}</span>

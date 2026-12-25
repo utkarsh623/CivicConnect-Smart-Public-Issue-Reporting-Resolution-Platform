@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../app.js';
 import { MemoryMailer } from '../lib/mailer.js';
+import { createRealtimeHub, type RealtimeHub } from '../modules/notifications/socket.js';
 import { connectMongo, disconnectMongo } from '../lib/mongo.js';
 import { connectRedis, createRedisClient, disconnectRedis, pingRedis } from '../lib/redis.js';
 import { seedIndiaGeoAndDemoAuthorities } from './seedService.js';
@@ -15,7 +16,8 @@ import { seedSyntheticIssues } from './seedIssuesService.js';
 const secret = () => randomBytes(32).toString('hex');
 const smoke = process.argv.includes('--smoke');
 const browser = process.argv.includes('--browser');
-const port = smoke || browser ? 0 : 4174;
+const mobile = process.argv.includes('--webkit');
+const port = smoke || browser || mobile ? 0 : 4174;
 const host = '127.0.0.1';
 const challenges = new Set([secret(), secret()]);
 const metricsAuthToken = secret();
@@ -26,6 +28,7 @@ if (process.env.GITHUB_ACTIONS && !redisPort) throw new Error('CI requires isola
 const redis = redisPort ? createRedisClient('redis://127.0.0.1:' + redisPort) : null;
 const mongo = await MongoMemoryServer.create();
 const server = createServer();
+let hub: RealtimeHub | undefined;
 try {
   await connectMongo(mongo.getUri());
   if (redis) await connectRedis(redis);
@@ -36,6 +39,7 @@ try {
   const address = server.address();
   assert(address && typeof address !== 'string');
   const base = 'http://' + host + ':' + address.port;
+  const jwtAccessSecret = secret();
   const app = createApp({
     nodeEnv: 'test',
     enableHttpLogs: false,
@@ -79,7 +83,7 @@ try {
           }
         : undefined,
     authConfig: {
-      jwtAccessSecret: secret(),
+      jwtAccessSecret,
       jwtRefreshSecret: secret(),
       csrfSecret: secret(),
       appOrigin: base,
@@ -88,6 +92,16 @@ try {
     readinessCheckers: { checkRedis: () => pingRedis(redis) },
   });
   server.on('request', app);
+  if (mobile || browser) {
+    hub = createRealtimeHub({ httpServer: server, corsOrigins: [base], jwtAccessSecret });
+    if (mobile)
+      hub.io.on('connection', (socket) => {
+        socket.emit('notification', {
+          title: 'Staging socket connected',
+          body: 'Synthetic notification',
+        });
+      });
+  }
   const get = async (path: string, status = 200, headers?: Record<string, string>) => {
     const result = await fetch(base + path, {
       redirect: 'error',
@@ -112,7 +126,11 @@ try {
   assert.match(metrics, /civicconnect_http_request_duration_seconds_count\{[^}]*status_code="200"/);
   assert.equal(mailer.sent.length, 0);
   console.log('Staging UI, reports, metrics and access checks passed.', readiness.checks);
-  if (browser) {
+  if (mobile) {
+    const { runMobileChecks } = await import('./stagingMobile.js');
+    await runMobileChecks(base);
+    assert.equal(mailer.sent.length, 0);
+  } else if (browser) {
     const { runBrowserChecks } = await import('./stagingBrowser.js');
     await runBrowserChecks(base, mailer);
   } else if (smoke) {
@@ -230,6 +248,7 @@ try {
     await Promise.race([once(process, 'SIGINT'), once(process, 'SIGTERM')]);
   }
 } finally {
+  await hub?.close();
   server.close();
   server.closeAllConnections();
   await Promise.allSettled([disconnectRedis(redis), disconnectMongo()]);

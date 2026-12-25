@@ -44,6 +44,11 @@ export function PrivacyPage() {
     <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
       <h1 className="text-2xl font-bold">{t('legal.privacyTitle')}</h1>
       <p className="mt-3 text-sm text-slate-700 dark:text-slate-300">{t('legal.privacyBody')}</p>
+      <ul className="mt-4 list-disc space-y-3 pl-5 text-sm text-slate-700 dark:text-slate-300">
+        <li>{t('legal.publicData')}</li>
+        <li>{t('legal.deviceData')}</li>
+        <li>{t('legal.services')}</li>
+      </ul>
       <LegalDraftNotice />
     </section>
   );

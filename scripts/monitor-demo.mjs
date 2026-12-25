@@ -34,6 +34,25 @@ export async function checkDemo(request = globalThis.fetch) {
   await asset.body?.cancel();
   if (!asset.headers.get('content-type')?.includes('javascript'))
     throw new Error('Invalid web bundle');
+  const worker = await get('/sw.js');
+  await worker.body?.cancel();
+  if (!worker.headers.get('content-type')?.includes('javascript'))
+    throw new Error('Invalid service worker');
+  const manifest = await (await get('/manifest.webmanifest')).json();
+  if (
+    manifest?.short_name !== 'CivicConnect' ||
+    manifest.start_url !== '/' ||
+    !manifest.icons?.length
+  )
+    throw new Error('Invalid web manifest');
+  // Read one public page only. Never log report content.
+  const listing = await (await get('/api/v1/issues?limit=1')).json();
+  if (
+    !Array.isArray(listing?.items) ||
+    listing.items.length > 1 ||
+    !Number.isInteger(listing.total)
+  )
+    throw new Error('Invalid public reports response');
   await (await get('/metrics', 403)).body?.cancel();
   return Math.round(performance.now() - started);
 }
@@ -60,5 +79,9 @@ export async function monitor({
 }
 if (import.meta.main) {
   const ms = await monitor();
-  console.log('API, MongoDB, Redis, frontend and metrics access checks passed in ' + ms + ' ms.');
+  console.log(
+    'API, MongoDB, Redis, frontend, PWA, public reports and metrics access checks passed in ' +
+      ms +
+      ' ms.',
+  );
 }

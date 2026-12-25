@@ -798,6 +798,7 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
       vi.fn(() => Promise.resolve({ width: 2000, height: 1000, close: mockClose })),
     );
     const ctxSpy = { drawImage: vi.fn() };
+    let supportsWebp = true;
     const origCreateElement = document.createElement.bind(document);
     vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
       if (tag === 'canvas') {
@@ -805,7 +806,12 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
           width: 0,
           height: 0,
           getContext: () => ctxSpy,
-          toBlob: (cb: BlobCallback) => cb(new Blob(['tiny-webp'], { type: 'image/webp' })),
+          toBlob: (cb: BlobCallback, type: string) =>
+            cb(
+              new Blob(['tiny'], {
+                type: !supportsWebp && type === 'image/webp' ? 'image/png' : type,
+              }),
+            ),
         } as unknown as HTMLCanvasElement;
       }
       return origCreateElement(tag);
@@ -815,6 +821,10 @@ describe('Web Phase 4 Issue Reporting, Offline Drafts, Public List & Detail', ()
     expect(compressed.contentType).toBe('image/webp');
     expect(compressed.compressedSize).toBeLessThan(compressed.originalSize);
     expect(mockClose).toHaveBeenCalledTimes(1);
+    supportsWebp = false;
+    const fallback = await compressIssueImage(bigFile);
+    expect(fallback.contentType).toBe('image/jpeg');
+    expect(fallback.blob.type).toBe(fallback.contentType);
     vi.restoreAllMocks();
 
     // Test 404 branch on missing issue detail

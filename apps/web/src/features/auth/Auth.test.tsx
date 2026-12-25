@@ -182,6 +182,12 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
     renderRoute('/register');
 
     fireEvent.change(await screen.findByLabelText(/full name/i), { target: { value: 'Ravi' } });
+    for (const path of ['/terms', '/privacy']) {
+      expect(document.querySelector('form a[href="' + path + '"]')).toHaveAttribute(
+        'target',
+        '_blank',
+      );
+    }
     fireEvent.change(screen.getByLabelText(/email address/i), {
       target: { value: 'ravi@example.in' },
     });

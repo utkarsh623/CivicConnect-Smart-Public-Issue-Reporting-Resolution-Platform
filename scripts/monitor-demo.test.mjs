@@ -4,8 +4,17 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { checkDemo, monitor } from './monitor-demo.mjs';
 
-function probe({ redis = 'up', status = 403, mime = 'application/javascript' } = {}) {
-  return checkDemo(async (url) => {
+function probe({
+  redis = 'up',
+  status = 403,
+  mime = 'application/javascript',
+  worker = 'application/javascript',
+  manifest = { short_name: 'CivicConnect', start_url: '/', icons: [{ src: '/icons/icon.svg' }] },
+  listing = { items: [], total: 0 },
+} = {}) {
+  return checkDemo(async (url, options) => {
+    assert.equal(options.method ?? 'GET', 'GET');
+    assert.equal(options.redirect, 'error');
     const path = new globalThis.URL(url).pathname;
     if (path === '/ready')
       return globalThis.Response.json({
@@ -18,6 +27,13 @@ function probe({ redis = 'up', status = 403, mime = 'application/javascript' } =
         'CivicConnect <script src="/assets/index-example.js"></script>',
       );
     if (path === '/metrics') return new globalThis.Response('', { status });
+    if (path === '/sw.js')
+      return new globalThis.Response('', { headers: { 'content-type': worker } });
+    if (path === '/manifest.webmanifest') return globalThis.Response.json(manifest);
+    if (path === '/api/v1/issues') {
+      assert.equal(new globalThis.URL(url).search, '?limit=1');
+      return globalThis.Response.json(listing);
+    }
     assert.equal(path, '/assets/index-example.js');
     return new globalThis.Response('', { headers: { 'content-type': mime } });
   });
@@ -28,6 +44,14 @@ test('accepts a healthy demo and detects degraded services even with HTTP 200', 
   await assert.rejects(probe({ redis: 'down' }), /cache unavailable/);
   await assert.rejects(probe({ status: 200 }), /metrics/);
   await assert.rejects(probe({ mime: 'text/html' }), /Invalid web bundle/);
+});
+
+test('detects broken offline assets and public listings without reporting user content', async () => {
+  await assert.rejects(probe({ worker: 'text/html' }), /Invalid service worker/);
+  await assert.rejects(probe({ manifest: {} }), /Invalid web manifest/);
+  await assert.rejects(probe({ listing: { items: 'private data' } }), {
+    message: 'Invalid public reports response',
+  });
 });
 
 test('outage sends one redacted alert to a temporary loopback receiver and recovery stays quiet', async () => {

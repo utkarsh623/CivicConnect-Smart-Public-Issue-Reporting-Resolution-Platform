@@ -918,6 +918,7 @@ export function ReportIssuePage({ user = null }: { user?: PublicUser | null | un
               />
               <span>{t('issues.anonymousLabel')}</span>
             </label>
+            <p className="text-sm text-slate-600 dark:text-slate-300">{t('legal.publicData')}</p>
 
             <div className="flex flex-wrap items-center gap-2">
               <button

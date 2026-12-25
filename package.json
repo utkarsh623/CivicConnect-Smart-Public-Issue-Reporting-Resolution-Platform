@@ -16,6 +16,7 @@
     "staging:build": "npm run build --workspace=@civicconnect/web -- --mode staging",
     "staging": "npm run staging:build && tsx apps/api/src/scripts/staging.ts",
     "staging:check": "tsx apps/api/src/scripts/staging.ts --smoke",
+    "staging:webkit": "npm run staging:build && tsx apps/api/src/scripts/staging.ts --webkit",
     "staging:browser": "npm run build --workspace=@civicconnect/web -- --mode staging-browser && tsx apps/api/src/scripts/staging.ts --browser",
     "backup:check": "tsx apps/api/src/scripts/backupDrill.ts",
     "monitor:demo": "node scripts/monitor-demo.mjs",
