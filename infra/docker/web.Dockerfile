@@ -25,7 +25,7 @@ COPY apps/web apps/web
 RUN npm run build --workspace=@civicconnect/shared && npm run build --workspace=@civicconnect/web
 
 # Hardened production static server
-FROM caddy:2.9.1-alpine AS runner
+FROM caddy:2.11.9-alpine AS runner
 COPY infra/caddy/Caddyfile.static /etc/caddy/Caddyfile
 COPY --from=builder /app/apps/web/dist /srv/web
 
