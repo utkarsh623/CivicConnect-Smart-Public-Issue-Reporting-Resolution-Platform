@@ -1,6 +1,0 @@
-# CivicConnect Vulnerability Disclosure Policy (RFC 9116)
-# Replace placeholder email and canonical URL with production domain prior to public launch.
-Contact: mailto:security@civicconnect.example.in
-Expires: 2027-12-31T23:59:59.000Z
-Preferred-Languages: en, hi
-Policy: https://civicconnect.example.in/about

@@ -54,7 +54,7 @@ export function IssuesListPage() {
     if (key !== 'page') {
       next.delete('page');
     }
-    setSearchParams(next);
+    setSearchParams(next, { replace: key === 'q' });
   };
 
   const total = issuesQuery.data?.total ?? 0;
@@ -93,6 +93,7 @@ export function IssuesListPage() {
             <input
               id="filter-q"
               type="search"
+              maxLength={100}
               placeholder={t('issues.searchPlaceholder')}
               value={q}
               onChange={(e) => updateFilter('q', e.target.value)}
@@ -122,7 +123,7 @@ export function IssuesListPage() {
 
         <div>
           <label htmlFor="filter-status" className="block text-xs font-medium">
-            {t('statuses.SUBMITTED').split(' ')[0]}
+            {t('issues.statusLabel')}
           </label>
           <select
             id="filter-status"
@@ -184,7 +185,7 @@ export function IssuesListPage() {
           role="alert"
           className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
         >
-          <span>Failed to load issues. </span>
+          <span>{t('issues.loadFailed')} </span>
           <button
             type="button"
             onClick={() => void issuesQuery.refetch()}

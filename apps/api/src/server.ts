@@ -1,5 +1,7 @@
 import 'dotenv/config';
+import { bootstrapAdmin } from './modules/admin/bootstrap.js';
 import http from 'node:http';
+import { resolve } from 'node:path';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import {
@@ -39,7 +41,7 @@ const mailer = createSmtpMailer({
 });
 
 const storage =
-  env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY && env.S3_PUBLIC_BASE_URL
+  env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY
     ? createS3StorageAdapter({
         endpoint: env.S3_ENDPOINT,
         region: env.S3_REGION,
@@ -64,6 +66,7 @@ const dispatcher = createNotificationDispatcher({
 
 const app = createApp({
   nodeEnv: env.NODE_ENV,
+  webDist: env.SERVE_WEB ? resolve(import.meta.dirname, '../../web/dist') : undefined,
   corsOrigins: env.CORS_ORIGINS,
   trustProxy: env.TRUST_PROXY,
   logger,
@@ -74,8 +77,10 @@ const app = createApp({
   captchaConfig: {
     provider: env.CAPTCHA_PROVIDER,
     secretKey: env.CAPTCHA_SECRET_KEY,
+    expectedHostname: new URL(env.APP_ORIGIN).hostname,
   },
   securityContactEmail: env.SECURITY_CONTACT_EMAIL,
+  uploadEndpoint: env.S3_ENDPOINT,
   metrics,
   authConfig: {
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
@@ -111,6 +116,12 @@ async function start(): Promise<void> {
         'Initial dependency connection failed; /ready will report 503 until available',
       );
     }
+  }
+
+  const adminId = process.env.BOOTSTRAP_ADMIN_USER_ID?.trim();
+  if (adminId && results[0].status === 'fulfilled') {
+    const outcome = await bootstrapAdmin(adminId);
+    logger.info({ outcome }, 'Admin bootstrap');
   }
 
   if (redisClient.status === 'ready') {

@@ -2,7 +2,7 @@
 # Docs: https://render.com/docs/blueprint-spec
 # IMPORTANT (Cookies & CSRF): SameSite=Lax cookies require either:
 #   1. A custom parent domain (e.g. app.example.in + api.example.in with COOKIE_DOMAIN=.example.in), OR
-#   2. A reverse proxy serving /api/* and /socket.io/* from the same origin as the web app (see infra/caddy/Caddyfile).
+#   2. A reverse proxy serving /api/* and /api/socket.io/* from the same origin as the web app (see infra/caddy/Caddyfile).
 # Raw *.onrender.com domains sit on the Public Suffix List, so cross-subdomain cookies will NOT be sent.
 services:
   - type: web
@@ -67,6 +67,7 @@ services:
         sync: false
       - key: SENTRY_DSN
         sync: false
+      # Keep CAPTCHA_PROVIDER=none on staging until both CAPTCHA_SECRET_KEY and VITE_TURNSTILE_SITE_KEY are configured
       - key: CAPTCHA_PROVIDER
         value: turnstile
       - key: CAPTCHA_SECRET_KEY
@@ -99,4 +100,6 @@ services:
       - key: VITE_MAP_TILE_STYLE_URL
         value: https://tiles.openfreemap.org/styles/liberty
       - key: VITE_SENTRY_DSN
+        sync: false
+      - key: VITE_TURNSTILE_SITE_KEY
         sync: false

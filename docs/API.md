@@ -10,7 +10,7 @@
 | `GET`  | `/ready`, `/api/v1/ready`   | Public                                                     | Readiness probe (`200` if Mongo+Redis up, else `503`)                        |
 | `GET`  | `/metrics`                  | Bearer / `X-Metrics-Token` (when `METRICS_AUTH_TOKEN` set) | Prometheus text format (`prom-client` default + custom RED & domain metrics) |
 | `GET`  | `/api/v1/meta`              | Public                                                     | App name, tagline, independent disclosure, 112 notice                        |
-| `GET`  | `/.well-known/security.txt` | Public                                                     | RFC 9116 vulnerability disclosure policy & languages                         |
+| `GET`  | `/.well-known/security.txt` | Public                                                     | Security contact and languages, or 404 when no contact is configured         |
 
 ## Authentication & Sessions (`/api/v1/auth/*`)
 
@@ -61,6 +61,7 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `GET`   | `/api/v1/geo/units?type=&parentId=&q=`                   | Public                                    | Lists versioned `geo_units` for cascading India location selectors                                     |
 | `GET`   | `/api/v1/authorities?stateName=&onboardingStatus=&page=` | Public                                    | Paginated authority directory (contact emails omitted)                                                 |
 | `POST`  | `/api/v1/admin/geo/units`                                | `SUPER_ADMIN`                             | Import/version a GeoJSON `geo_units` entry (enforces CCW outer ring)                                   |
+| `GET`   | `/api/v1/admin/authorities`                              | `STATE_ADMIN` (own state) / `SUPER_ADMIN` | List managed authorities, including disabled entries, area names and contact emails                    |
 | `POST`  | `/api/v1/admin/authorities`                              | `STATE_ADMIN` (own state) / `SUPER_ADMIN` | Create authority with coverage & SLA config (audited)                                                  |
 | `PATCH` | `/api/v1/admin/authorities/:id`                          | `STATE_ADMIN` (own state) / `SUPER_ADMIN` | Update onboarding status / coverage / SLA rules (audited)                                              |
 | `POST`  | `/api/v1/admin/authorities/:id/departments`              | `STATE_ADMIN` (own state) / `SUPER_ADMIN` | Add department under an authority                                                                      |
@@ -101,7 +102,7 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `GET`   | `/api/v1/notifications`          | Authenticated          | Paginated caller notifications (`?unreadOnly=true`) + `unreadCount`      |
 | `PATCH` | `/api/v1/notifications/:id/read` | Authenticated (owner)  | Marks single notification read (`403` on IDOR attempt)                   |
 | `POST`  | `/api/v1/notifications/read-all` | Authenticated + CSRF   | Marks all caller's unread notifications read                             |
-| `WS`    | `/socket.io`                     | `cc_access` cookie JWT | Private server-assigned rooms (`user:`, `authority:`, `state:`, `role:`) |
+| `WS`    | `/api/socket.io`                 | `cc_access` cookie JWT | Private server-assigned rooms (`user:`, `authority:`, `state:`, `role:`) |
 
 ## Smart Features, Analytics & Config (`/api/v1/issues/*`, `/api/v1/analytics/*`, `/api/v1/admin/*`)
 
@@ -116,6 +117,14 @@ All state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) under `/api/v1` r
 | `GET`    | `/api/v1/admin/analytics/export.csv` | Manager / State / Super Admin         | Sanitized RFC 4180 CSV export with formula-injection neutralization (no reporter PII)                              |
 | `GET`    | `/api/v1/admin/config/scoring`       | `SUPER_ADMIN`                         | Fetches active priority/SLA/duplicate scoring configuration                                                        |
 | `PATCH`  | `/api/v1/admin/config/scoring`       | `SUPER_ADMIN` + CSRF                  | Updates scoring weights/thresholds (validated sum = 1.0, audited via `AuditLog`)                                   |
+
+## Independent community checks
+
+`PUT /api/v1/issues/:id/community-resolution` accepts one field, `vote`, with value `FIXED`, `OPEN` or `WITHDRAW`. Requires CSRF and an active email-verified citizen other than the reporter. Shares the upvote rate limiter. A public submitted issue without an active authority or assignee qualifies. The operation updates a single observation per account and issue in `communityvotes`. It does not send email or modify official status, assignment, history, SLA or priority.
+
+Read the issue again for `communityResolution`. Counts use the latest response per eligible account within 30 days. At least three fixed votes and 75% agreement give a reversible community badge. Public and personal lists include `communityVerified`. Email verification does not establish physical presence or unique people.
+
+Before deployment, review the new MongoDB collection and its issue/time index, retention and the citizen voting capability with the owner. No backfill is required.
 
 ## Content Moderation & Abuse Flags (`/api/v1/reports`, `/api/v1/moderation/*`)
 

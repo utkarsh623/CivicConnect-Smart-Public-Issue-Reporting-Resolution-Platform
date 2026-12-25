@@ -42,6 +42,11 @@ export function LoginPage() {
   return (
     <section className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
       <h1 className="text-2xl font-bold">{t('auth.loginTitle')}</h1>
+      {(location.state as { emailVerified?: boolean } | null)?.emailVerified && (
+        <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">
+          {t('auth.verifySuccess')}
+        </p>
+      )}
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{t('auth.loginSubtitle')}</p>
 
       {serverError && (

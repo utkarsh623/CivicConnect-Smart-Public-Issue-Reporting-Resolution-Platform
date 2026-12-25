@@ -4,6 +4,18 @@ import { getSocketOrigin } from './apiClient';
 import { initWebSentry, scrubWebSentryEvent } from './sentry';
 
 describe('Web Sentry opt-in init and PII scrubbing', () => {
+  it('omits verification links and navigation history from diagnostics', () => {
+    expect(
+      scrubWebSentryEvent({
+        request: {
+          url: 'https://example.invalid/verify-email?token=private#extra',
+          data: { password: 'private' },
+        },
+        breadcrumbs: [{ category: 'navigation', data: { from: '/verify-email?token=private' } }],
+      }),
+    ).toEqual({ request: { url: 'https://example.invalid/verify-email' } });
+  });
+
   it('stays disabled without DSN and strips email/IP from events', () => {
     expect(initWebSentry('')).toBe(false);
     expect(initWebSentry(undefined)).toBe(false);

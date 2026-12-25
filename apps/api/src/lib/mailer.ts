@@ -23,6 +23,8 @@ export function createSmtpMailer(config: {
     host: config.host,
     port: config.port,
     secure: config.port === 465,
+    // Never send verification links or credentials over a plaintext demo relay.
+    ...(config.port === 2525 ? { requireTLS: true } : {}),
     ...(config.user && config.pass
       ? {
           auth: {

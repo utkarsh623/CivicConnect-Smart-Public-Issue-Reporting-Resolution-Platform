@@ -92,10 +92,16 @@ export async function resolveJurisdictionForPin(
   return data;
 }
 
-export async function createIssueReport(input: CreateIssueInput): Promise<PublicIssueDetail> {
+export async function createIssueReport(
+  input: CreateIssueInput,
+  captchaToken?: string,
+): Promise<PublicIssueDetail> {
   const { data } = await apiFetch<{ ok: true; issue: PublicIssueDetail }>('/issues', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(captchaToken ? { 'X-Captcha-Token': captchaToken } : {}),
+    },
     body: JSON.stringify(input),
   });
   return data.issue;
@@ -116,6 +122,8 @@ export async function fetchPublicIssues(
   if (query.category) search.set('category', query.category);
   if (query.status) search.set('status', query.status);
   if (query.severity) search.set('severity', query.severity);
+  if (query.state) search.set('state', query.state);
+  if (query.district) search.set('district', query.district);
   if (query.city) search.set('city', query.city);
   if (query.bbox) search.set('bbox', query.bbox);
   if (query.sort) search.set('sort', query.sort);

@@ -10,4 +10,7 @@ coverage
 *.log
 .husky
 docs
-infra
+infra/*
+!infra/caddy
+infra/caddy/*
+!infra/caddy/Caddyfile.static

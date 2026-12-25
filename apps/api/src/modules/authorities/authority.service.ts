@@ -64,17 +64,65 @@ export async function listPublicAuthorities(query: ListAuthoritiesQuery) {
   };
 }
 
-async function resolveValidGeoObjectIds(ids: string[]): Promise<mongoose.Types.ObjectId[]> {
+export async function listManagedAuthorities(actor: PolicyActor, query: ListAuthoritiesQuery) {
+  if (actor.role !== 'SUPER_ADMIN' && (actor.role !== 'STATE_ADMIN' || !actor.state))
+    throw forbidden('Missing authority scope');
+  const stateName = actor.role === 'STATE_ADMIN' ? actor.state : query.stateName;
+  const filter = {
+    ...(stateName ? { stateName } : {}),
+    ...(query.onboardingStatus ? { onboardingStatus: query.onboardingStatus } : {}),
+  };
+  const [docs, total] = await Promise.all([
+    AuthorityModel.find(filter)
+      .sort({ name: 1 })
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
+      .exec(),
+    AuthorityModel.countDocuments(filter).exec(),
+  ]);
+  const areas = await GeoUnitModel.find({ _id: { $in: docs.flatMap((d) => d.geoUnitIds) } })
+    .select('name code')
+    .exec();
+  const labels = new Map(
+    areas.map((area) => [area._id.toString(), area.name + ' (' + area.code + ')']),
+  );
+  return {
+    total,
+    items: docs.map((d) => ({
+      ...toAuthorityPublicSummary(d),
+      isActive: d.isActive,
+      areas: d.geoUnitIds.map((id) => labels.get(id.toString()) ?? id.toString()),
+      contactEmails: d.contactEmails,
+    })),
+  };
+}
+
+async function resolveValidGeoObjectIds(
+  ids: string[],
+  stateName: string,
+): Promise<mongoose.Types.ObjectId[]> {
   for (const id of ids) {
     if (!mongoose.Types.ObjectId.isValid(id)) {
       throw badRequest(`Invalid GeoUnit id: ${id}`);
     }
   }
   const objIds = ids.map((id) => new mongoose.Types.ObjectId(id));
-  const count = await GeoUnitModel.countDocuments({ _id: { $in: objIds } }).exec();
-  if (count !== objIds.length) {
-    throw badRequest('One or more geoUnitIds do not exist');
+  let pending = objIds;
+  for (let level = 0; level < 4 && pending.length; level++) {
+    const units = await GeoUnitModel.find({ _id: { $in: pending } })
+      .select('type name parentId')
+      .exec();
+    if (units.length !== pending.length) throw badRequest('Unknown or duplicate area');
+    const parents = new Set<string>();
+    for (const unit of units) {
+      if (unit.type === 'STATE') {
+        if (unit.name !== stateName) throw badRequest('Area is outside the selected state');
+      } else if (unit.parentId) parents.add(unit.parentId.toString());
+      else throw badRequest('Area has no parent state');
+    }
+    pending = Array.from(parents, (id) => new mongoose.Types.ObjectId(id));
   }
+  if (pending.length) throw badRequest('Invalid area hierarchy');
   return objIds;
 }
 
@@ -87,7 +135,7 @@ export async function createAuthority(
     throw forbidden('Cannot manage authorities outside your assigned state');
   }
 
-  const geoObjectIds = await resolveValidGeoObjectIds(input.geoUnitIds);
+  const geoObjectIds = await resolveValidGeoObjectIds(input.geoUnitIds, input.stateName);
   const existing = await AuthorityModel.findOne({ name: input.name }).exec();
   if (existing) {
     throw conflict('An authority with this name already exists', 'AUTHORITY_EXISTS');
@@ -150,7 +198,7 @@ export async function updateAuthority(
   if (input.name !== undefined) existing.name = input.name;
   if (input.type !== undefined) existing.type = input.type;
   if (input.geoUnitIds !== undefined) {
-    existing.geoUnitIds = await resolveValidGeoObjectIds(input.geoUnitIds);
+    existing.geoUnitIds = await resolveValidGeoObjectIds(input.geoUnitIds, existing.stateName);
   }
   if (input.coverage === null) {
     existing.coverage = undefined;
@@ -203,6 +251,9 @@ export async function createDepartmentForAuthority(
     throw forbidden('Cannot manage departments outside your assigned state');
   }
 
+  if (input.categories.some((category) => !authority.categories.includes(category))) {
+    throw badRequest('Choose categories handled by this authority');
+  }
   const existing = await DepartmentModel.findOne({
     authorityId: authority._id,
     name: input.name,

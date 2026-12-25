@@ -6,7 +6,12 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { io as createClientSocket, type Socket as ClientSocket } from 'socket.io-client';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { NotificationsListResponse, PublicNotification, Role } from '@civicconnect/shared';
+import {
+  REALTIME_PATH,
+  type NotificationsListResponse,
+  type PublicNotification,
+  type Role,
+} from '@civicconnect/shared';
 import { createApp } from '../../app.js';
 import { createMemoryEmailQueue, renderNotificationEmail } from '../../jobs/emailQueue.js';
 import { runAutoCloseResolvedIssues, runSlaCheckOnce } from '../../jobs/sla.job.js';
@@ -208,6 +213,7 @@ describe('Phase 7 Notifications, Socket.IO Multi-Instance, Email Retry Queue & S
     try {
       // Unauthenticated WebSocket handshake rejected
       const rejected = createClientSocket(`http://127.0.0.1:${portA}`, {
+        path: REALTIME_PATH,
         transports: ['websocket'],
         reconnection: false,
       });
@@ -221,6 +227,7 @@ describe('Phase 7 Notifications, Socket.IO Multi-Instance, Email Retry Queue & S
 
       // Malformed JWT cookie handshake rejected
       const badCookie = createClientSocket(`http://127.0.0.1:${portA}`, {
+        path: REALTIME_PATH,
         transports: ['websocket'],
         reconnection: false,
         extraHeaders: { Cookie: 'cc_access=not-a-valid-jwt' },
@@ -259,22 +266,27 @@ describe('Phase 7 Notifications, Socket.IO Multi-Instance, Email Retry Queue & S
 
       // Session 1 connects to Instance A; Session 2 connects to Instance B
       const s1 = createClientSocket(`http://127.0.0.1:${portA}`, {
+        path: REALTIME_PATH,
         transports: ['websocket'],
         extraHeaders: { Cookie: userA.accessCookie },
       });
       const s2 = createClientSocket(`http://127.0.0.1:${portB}`, {
+        path: REALTIME_PATH,
         transports: ['websocket'],
         extraHeaders: { Cookie: userA.accessCookie },
       });
       const sMgr = createClientSocket(`http://127.0.0.1:${portA}`, {
+        path: REALTIME_PATH,
         transports: ['websocket'],
         extraHeaders: { Cookie: mgrUser.accessCookie },
       });
       const sSa = createClientSocket(`http://127.0.0.1:${portA}`, {
+        path: REALTIME_PATH,
         transports: ['websocket'],
         extraHeaders: { Cookie: saUser.accessCookie },
       });
       const sSuper = createClientSocket(`http://127.0.0.1:${portA}`, {
+        path: REALTIME_PATH,
         transports: ['websocket'],
         extraHeaders: { Cookie: superUser.accessCookie },
       });

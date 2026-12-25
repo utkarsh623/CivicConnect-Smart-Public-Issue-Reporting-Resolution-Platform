@@ -3,6 +3,8 @@ import type { RateLimitRequestHandler } from 'express-rate-limit';
 import { z } from 'zod';
 import {
   assignIssueSchema,
+  communityVoteSchema,
+  type CommunityVote,
   checkDuplicatesInputSchema,
   confirmIssueSchema,
   createCommentSchema,
@@ -36,6 +38,7 @@ import {
   listPublicIssues,
 } from './issue.service.js';
 import { addIssueUpvote, removeIssueUpvote } from './upvote.service.js';
+import { recordCommunityVote } from './community.service.js';
 import type { NotificationDispatcher } from '../notifications/notification.service.js';
 import {
   assignIssue,
@@ -242,6 +245,21 @@ export function createIssuesRouter(options: {
   const upvoteMiddlewares: RequestHandler[] = options.upvoteLimiter
     ? [options.requireAuth, options.upvoteLimiter, requirePolicy('issue:upvote')]
     : [options.requireAuth, requirePolicy('issue:upvote')];
+
+  router.put(
+    '/:id/community-resolution',
+    ...upvoteMiddlewares,
+    validateRequest({ params: issueIdParamSchema, body: communityVoteSchema }),
+    async (req: Request, res: Response) => {
+      if (!req.authUser) throw unauthorized();
+      const { params, body } = res.locals.validated as {
+        params: { id: string };
+        body: { vote: CommunityVote };
+      };
+      await recordCommunityVote(req.authUser, params.id, body.vote);
+      res.status(200).json({ ok: true });
+    },
+  );
 
   router.post(
     '/:id/upvote',

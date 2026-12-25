@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { io } from 'socket.io-client';
-import type { PublicNotification, PublicUser } from '@civicconnect/shared';
+import { REALTIME_PATH, type PublicNotification, type PublicUser } from '@civicconnect/shared';
 import { fetchNotifications } from '../api/notificationsApi';
 import { getSocketOrigin } from '../../../lib/apiClient';
 
@@ -14,10 +14,11 @@ export function NotificationBell({ user }: { user: PublicUser | null | undefined
   const [liveToast, setLiveToast] = useState<PublicNotification | null>(null);
 
   const countQuery = useQuery({
-    queryKey: ['notifications', 'unread-count'],
+    queryKey: ['notifications', 'unread-count', user?.id],
     queryFn: () => fetchNotifications({ unreadOnly: true, page: 1, limit: 1 }),
     enabled: Boolean(user),
     retry: false,
+    refetchInterval: user ? 60_000 : false,
   });
 
   useEffect(() => {
@@ -25,6 +26,7 @@ export function NotificationBell({ user }: { user: PublicUser | null | undefined
 
     const socketOrigin = getSocketOrigin();
     const socketOptions = {
+      path: REALTIME_PATH,
       withCredentials: true,
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 3,

@@ -9,6 +9,9 @@ export function createLogger(level: string = process.env.LOG_LEVEL ?? 'info'): L
       paths: [
         'req.headers.authorization',
         'req.headers.cookie',
+        'req.headers["x-captcha-token"]',
+        'req.body.captchaToken',
+        '*.captchaToken',
         'res.headers["set-cookie"]',
         '*.password',
         '*.passwordHash',

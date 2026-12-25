@@ -43,7 +43,7 @@ export function createUploadRouter(options: {
       const body = (res.locals.validated as { body: SignUploadInput }).body;
       const year = new Date().getUTCFullYear();
       const ext = MIME_TO_EXT[body.contentType];
-      const objectKey = `issues/${year}/${req.authUser.id}/${randomUUID()}.${ext}`;
+      const objectKey = `pending/issues/${year}/${req.authUser.id}/${randomUUID()}.${ext}`;
       const expiresInSeconds = 300;
 
       const uploadUrl = await storage.createPresignedPutUrl({
@@ -92,23 +92,21 @@ export function createUploadRouter(options: {
         res.status(200).json({ ok: true, objectKey: key });
       },
     );
-
-    router.get('/objects/{*objectKey}', async (req: Request, res: Response) => {
-      const rawParam = (req.params as { objectKey?: string | string[] }).objectKey;
-      const objectKey = Array.isArray(rawParam) ? rawParam.join('/') : (rawParam ?? '');
-      if (!objectKey || objectKey.includes('..')) {
-        throw badRequest('Invalid object key');
-      }
-      const item = await storage.getObject(objectKey);
-      if (!item) {
-        throw notFound('Image not found');
-      }
-      res.setHeader('Content-Type', item.contentType);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      res.status(200).send(item.body);
-    });
   }
+
+  router.get('/objects/{*objectKey}', async (req: Request, res: Response) => {
+    const rawParam = (req.params as { objectKey?: string | string[] }).objectKey;
+    const objectKey = Array.isArray(rawParam) ? rawParam.join('/') : (rawParam ?? '');
+    if (!/^issues\/\d{4}\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+(?:\.thumb)?\.webp$/.test(objectKey)) {
+      throw notFound('Image not found');
+    }
+    const item = await storage.getObject(objectKey);
+    if (!item || item.contentType !== 'image/webp') throw notFound('Image not found');
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.status(200).send(item.body);
+  });
 
   router.post(
     '/verify',
@@ -121,7 +119,8 @@ export function createUploadRouter(options: {
       const { objectKey } = (res.locals.validated as { body: VerifyUploadInput }).body;
 
       // Ensure objectKey belongs to the authenticated user's prefix (prevents key hijacking)
-      const segments = objectKey.split('/');
+      const publishedKey = objectKey.replace(/^pending\//, '');
+      const segments = publishedKey.split('/');
       if (segments[0] !== 'issues' || segments[2] !== req.authUser.id) {
         metrics?.uploadFailuresTotal.inc({ reason: 'forbidden_key' });
         throw forbidden('Upload key does not belong to current user');
@@ -150,7 +149,7 @@ export function createUploadRouter(options: {
         });
       }
 
-      const basePrefix = objectKey.replace(/\.[^.]+$/, '');
+      const basePrefix = publishedKey.replace(/\.[^.]+$/, '');
       const cleanKey = `${basePrefix}.webp`;
       const thumbKey = `${basePrefix}.thumb.webp`;
 

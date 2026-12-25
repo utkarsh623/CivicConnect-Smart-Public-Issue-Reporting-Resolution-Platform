@@ -53,6 +53,11 @@ export function IssueCard({ issue }: { issue: PublicIssueSummary }) {
           </span>
         </div>
 
+        {issue.communityVerified && (
+          <p className="font-semibold text-teal-700 dark:text-teal-300">
+            {t('community.verified')}
+          </p>
+        )}
         {locationParts.length > 0 && (
           <p className="flex items-center gap-1.5">
             <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

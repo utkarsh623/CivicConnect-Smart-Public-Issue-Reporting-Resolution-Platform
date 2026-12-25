@@ -7,13 +7,20 @@ interface Props extends WithTranslation {
 
 interface State {
   hasError: boolean;
+  reloadPage: boolean;
 }
 
 class ErrorBoundaryInner extends Component<Props, State> {
-  public override state: State = { hasError: false };
+  public override state: State = { hasError: false, reloadPage: false };
 
-  public static getDerivedStateFromError(): State {
-    return { hasError: true };
+  public static getDerivedStateFromError(error: unknown): State {
+    // React.lazy retains a failed import. Remounting the same bundle cannot retry it.
+    const reloadPage =
+      error instanceof Error &&
+      /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|unable to preload css|chunkloaderror/i.test(
+        error.message,
+      );
+    return { hasError: true, reloadPage };
   }
 
   public override componentDidCatch(_error: Error, _info: ErrorInfo): void {
@@ -21,7 +28,11 @@ class ErrorBoundaryInner extends Component<Props, State> {
   }
 
   private handleReset = (): void => {
-    this.setState({ hasError: false });
+    if (this.state.reloadPage) {
+      window.location.reload();
+      return;
+    }
+    this.setState({ hasError: false, reloadPage: false });
   };
 
   public override render(): ReactNode {

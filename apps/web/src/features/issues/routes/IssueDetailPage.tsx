@@ -10,9 +10,11 @@ import {
   submitAbuseReport,
   upvoteIssue,
 } from '../api/issuesApi';
+import { ApiClientError } from '../../../lib/apiClient';
 import { IssueCommentsPanel } from '../components/IssueCommentsPanel';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
 import { IssueWorkflowPanel } from '../components/IssueWorkflowPanel';
+import { CommunityResolutionPanel } from '../components/CommunityResolutionPanel';
 
 export function IssueDetailPage({ user = null }: { user?: PublicUser | null | undefined }) {
   const { id } = useParams<{ id: string }>();
@@ -20,7 +22,7 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
   const queryClient = useQueryClient();
 
   const detailQuery = useQuery({
-    queryKey: ['issues', 'detail', id],
+    queryKey: ['issues', 'detail', id, user?.id],
     queryFn: () => fetchIssueDetail(id ?? ''),
     enabled: Boolean(id),
   });
@@ -60,6 +62,23 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
     return <p className="text-sm text-slate-600 dark:text-slate-400">{t('issues.loadingList')}</p>;
   }
 
+  if (
+    detailQuery.isError &&
+    !(detailQuery.error instanceof ApiClientError && detailQuery.error.status === 404)
+  ) {
+    return (
+      <div role="alert" className="rounded-xl border border-rose-300 p-4 text-sm">
+        {t('issues.loadFailed')}{' '}
+        <button
+          type="button"
+          className="font-semibold underline"
+          onClick={() => void detailQuery.refetch()}
+        >
+          {t('system.retry')}
+        </button>
+      </div>
+    );
+  }
   if (detailQuery.isError || !detailQuery.data) {
     return (
       <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
@@ -261,20 +280,23 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
             <p className="flex items-start gap-1.5">
               <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
-                {[
-                  issue.address.locality,
-                  issue.address.city,
-                  issue.address.district,
-                  issue.address.state,
-                  issue.address.pincode,
-                ]
+                {Array.from(
+                  new Set([
+                    issue.address.locality,
+                    issue.address.city,
+                    issue.address.district,
+                    issue.address.state,
+                    issue.address.pincode,
+                  ]),
+                )
                   .filter(Boolean)
                   .join(', ') ||
                   `${issue.location.coordinates[0]}, ${issue.location.coordinates[1]}`}
               </span>
             </p>
             <p>
-              <strong>{t('issues.locationSourceLabel')}:</strong> {issue.locationSource}
+              <strong>{t('issues.locationSourceLabel')}:</strong>{' '}
+              {issue.locationSource === 'GPS' ? 'GPS' : t('issues.manualPin')}
               {issue.locationAccuracyM !== null ? ` (±${issue.locationAccuracyM}m)` : ''}
             </p>
             <p className="flex items-start gap-1.5">
@@ -342,6 +364,14 @@ export function IssueDetailPage({ user = null }: { user?: PublicUser | null | un
         )}
       </article>
 
+      {issue.communityResolution && (
+        <CommunityResolutionPanel
+          key={issue.id}
+          id={issue.publicId}
+          signedIn={Boolean(user)}
+          check={issue.communityResolution}
+        />
+      )}
       <IssueWorkflowPanel issue={issue} user={user} />
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">

@@ -26,6 +26,14 @@ describe('API env config validation', () => {
     ]);
   });
 
+  it('uses the platform port and serves the web build only when explicitly enabled', () => {
+    expect(loadEnv(validEnv).SERVE_WEB).toBeUndefined();
+    expect(loadEnv({ ...validEnv, SERVE_WEB: 'false' }).SERVE_WEB).toBe(false);
+    expect(
+      loadEnv({ ...validEnv, API_PORT: undefined, PORT: '10000', SERVE_WEB: 'true' }),
+    ).toMatchObject({ API_PORT: 10000, SERVE_WEB: true });
+  });
+
   it('fails fast when MONGO_URI is missing or invalid', () => {
     expect(() => loadEnv({ ...validEnv, MONGO_URI: undefined })).toThrow(
       /Invalid environment configuration/,
@@ -42,6 +50,20 @@ describe('API env config validation', () => {
     expect(() => loadEnv({ ...validEnv, CSRF_SECRET: undefined })).toThrow(/CSRF_SECRET/);
   });
 
+  it('rejects shared and sample production signing keys without exposing values', () => {
+    const production = { ...validEnv, NODE_ENV: 'production' };
+    expect(loadEnv(production).NODE_ENV).toBe('production');
+    for (const value of [
+      validEnv.JWT_ACCESS_SECRET,
+      'replace-with-local-dev-csrf-secret-min-32-chars',
+      ' '.repeat(32),
+    ]) {
+      const parse = () => loadEnv({ ...production, CSRF_SECRET: value });
+      expect(parse).toThrow(/CSRF_SECRET/);
+      expect(parse).not.toThrow(value);
+    }
+  });
+
   it('parses optional S3 config and rejects invalid S3 URLs', () => {
     const withEmptyS3 = loadEnv({
       ...validEnv,
@@ -53,5 +75,29 @@ describe('API env config validation', () => {
     expect(withEmptyS3.S3_BUCKET).toBe('civicconnect-media');
 
     expect(() => loadEnv({ ...validEnv, S3_ENDPOINT: 'not-a-url' })).toThrow(/S3_ENDPOINT/);
+    expect(() => loadEnv({ ...validEnv, S3_ENDPOINT: 'https://objects.example.invalid' })).toThrow(
+      /S3_ACCESS_KEY_ID.*S3_SECRET_ACCESS_KEY/,
+    );
+    expect(
+      loadEnv({
+        ...validEnv,
+        S3_ENDPOINT: 'https://objects.example.invalid',
+        S3_ACCESS_KEY_ID: 'test-key',
+        S3_SECRET_ACCESS_KEY: 'test-secret',
+      }).S3_PUBLIC_BASE_URL,
+    ).toBeUndefined();
+  });
+
+  it('requires a Turnstile secret when enabled and accepts an empty optional security contact', () => {
+    expect(() =>
+      loadEnv({ ...validEnv, CAPTCHA_PROVIDER: 'turnstile', CAPTCHA_SECRET_KEY: '  ' }),
+    ).toThrow(/CAPTCHA_SECRET_KEY/);
+    expect(
+      loadEnv({ ...validEnv, CAPTCHA_PROVIDER: 'turnstile', CAPTCHA_SECRET_KEY: 'test-secret' })
+        .CAPTCHA_SECRET_KEY,
+    ).toBe('test-secret');
+    expect(
+      loadEnv({ ...validEnv, SECURITY_CONTACT_EMAIL: '' }).SECURITY_CONTACT_EMAIL,
+    ).toBeUndefined();
   });
 });

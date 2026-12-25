@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,10 @@ import {
 import { AppProviders, createAppQueryClient } from '../../app/providers';
 import { AppRoutes } from '../../app/router';
 import { setAppLanguage } from '../../lib/i18n';
+import { AuthorityManagement } from './components/AuthorityManagement';
+import { AreaPicker } from './components/AreaPicker';
+import { RoutingCheck } from './components/RoutingCheck';
+import { reviewArea } from './components/BoundaryPreview';
 
 vi.mock('socket.io-client', () => ({
   io: () => ({ on: vi.fn(), disconnect: vi.fn() }),
@@ -134,6 +139,167 @@ describe('Web Phase 8 Analytics Dashboard & Upvote/Breakdown UI', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it('previews a single feature locally and only submits the reviewed geometry after confirmation', async () => {
+    const writes: unknown[] = [];
+    const change = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) => {
+        if (init?.method === 'POST' && typeof init.body === 'string') {
+          writes.push(JSON.parse(init.body));
+          return Response.json({ item: { id: 'test-area' } });
+        }
+        return Response.json({ items: [] });
+      }),
+    );
+    render(
+      <QueryClientProvider client={createAppQueryClient({ retry: false })}>
+        <AreaPicker path={[]} state={null} change={change} adding />
+      </QueryClientProvider>,
+    );
+    for (const name of ['Name', 'Area code', 'Boundary source', 'Source licence', 'Version']) {
+      fireEvent.change(screen.getByLabelText(name), { target: { value: 'Test' } });
+    }
+    const boundary = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [77, 12],
+          [78, 12],
+          [78, 13],
+          [77, 12],
+        ],
+      ],
+    };
+    const raw = screen.getByLabelText(/Paste verified/);
+    fireEvent.change(raw, {
+      target: {
+        value: JSON.stringify({
+          type: 'FeatureCollection',
+          features: [{ type: 'Feature', properties: { ignore: true }, geometry: boundary }],
+        }),
+      },
+    });
+    fireEvent.click(screen.getByText('Preview boundary'));
+    expect(screen.getByRole('img', { name: 'Service area outline' })).toBeInTheDocument();
+    expect(writes).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New name' } });
+    expect(screen.queryByText('Save this service area')).toBeNull();
+    fireEvent.click(screen.getByText('Preview boundary'));
+    fireEvent.click(screen.getByText('Save this service area'));
+    await waitFor(() => expect(change).toHaveBeenCalled());
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ type: 'STATE', name: 'New name', parentId: null, boundary });
+  });
+
+  it('rejects ambiguous collections, swapped coordinates and oversized service areas', () => {
+    const data = new FormData();
+    for (const key of ['name', 'code', 'source', 'sourceLicence', 'version']) data.set(key, 'Test');
+    const review = (geometry: unknown) => {
+      data.set('boundary', JSON.stringify(geometry));
+      return reviewArea(data, 'STATE', null);
+    };
+    expect(review({ type: 'FeatureCollection', features: [{}, {}] })).toBe('badBoundary');
+    expect(
+      review({
+        type: 'Polygon',
+        coordinates: [
+          [
+            [12, 77],
+            [13, 77],
+            [13, 78],
+            [12, 77],
+          ],
+        ],
+      }),
+    ).toBe('outside');
+    const rings = [
+      [
+        [77, 12],
+        [78, 12],
+        [78, 13],
+        [77, 12],
+      ],
+    ];
+    expect(
+      review({ type: 'MultiPolygon', coordinates: Array.from({ length: 3500 }, () => rings) }),
+    ).toBe('tooLarge');
+  });
+
+  it('checks routing through a read request and clears the result after edits', async () => {
+    const fetchMock = vi.fn(() =>
+      Response.json({
+        jurisdiction: { city: { name: 'Test city' } },
+        routing: {
+          status: 'AUTHORITY_ACTIVE',
+          authority: { name: 'Test team', onboardingStatus: 'ACTIVE' },
+          department: { name: 'Road crew' },
+          candidateAuthorities: [{}],
+        },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <QueryClientProvider client={createAppQueryClient({ retry: false })}>
+        <RoutingCheck />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByLabelText(/Longitude/), { target: { value: '77' } });
+    fireEvent.change(screen.getByLabelText(/Latitude/), { target: { value: '12' } });
+    fireEvent.click(screen.getByText('Check routing'));
+    expect(await screen.findByText('Road crew')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/geo/resolve?lng=77&lat=12&category=ROADS_POTHOLES'),
+      expect.objectContaining({ method: 'GET' }),
+    );
+    fireEvent.change(screen.getByLabelText(/Latitude/), { target: { value: '13' } });
+    await waitFor(() => expect(screen.queryByText('Road crew')).toBeNull());
+  });
+
+  it('creates an invited authority in the selected area and exposes department and staff controls', async () => {
+    let created: unknown;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) => {
+        if (input.includes('/geo/units'))
+          return Response.json({ items: [{ id: 's1', name: 'Bihar', code: '10', type: 'STATE' }] });
+        if (init?.method === 'POST' && typeof init.body === 'string') {
+          created = JSON.parse(init.body);
+          return Response.json({ ok: true });
+        }
+        return Response.json({
+          items:
+            created && typeof created === 'object'
+              ? [{ ...created, id: 'a1', areas: ['Bihar'], isActive: true }]
+              : [],
+          total: created ? 1 : 0,
+        });
+      }),
+    );
+    render(
+      <AppProviders queryClient={createAppQueryClient({ retry: false })}>
+        <AuthorityManagement user={{ ...SUPER_ADMIN, role: 'SUPER_ADMIN', locale: 'en' }} />
+      </AppProviders>,
+    );
+    fireEvent.click(screen.getByText('Manage authorities'));
+    fireEvent.click(screen.getByText('Add authority'));
+    await screen.findByText('Bihar (10)');
+    fireEvent.change(screen.getByLabelText(/^State/), { target: { value: 's1' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Local roads' } });
+    fireEvent.click(screen.getByLabelText('Roads & Potholes'));
+    fireEvent.click(screen.getByText('Save changes'));
+    expect(await screen.findByText('Local roads')).toBeInTheDocument();
+    expect(created).toMatchObject({
+      onboardingStatus: 'INVITED',
+      categories: ['ROADS_POTHOLES'],
+      geoUnitIds: ['s1'],
+      stateName: 'Bihar',
+    });
+    expect(screen.getByText('Staff access')).toBeInTheDocument();
+    expect(screen.getByText('Departments')).toBeInTheDocument();
   });
 
   it('renders /admin KPIs, hotspots, authority table, CSV export, and SUPER_ADMIN scoring config', async () => {

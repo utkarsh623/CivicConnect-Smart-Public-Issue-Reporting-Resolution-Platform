@@ -118,6 +118,13 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
       ).toBeInTheDocument();
     });
     expect(await screen.findByText(/session 123456/i)).toBeInTheDocument();
+    const key = 'civicconnect.sessionChanged';
+    expect(localStorage.getItem(key)).toMatch(/^[a-f0-9-]{36}$/);
+    fireEvent(window, new StorageEvent('storage', { key }));
+    expect(
+      await screen.findByRole('heading', { name: /sign in to civicconnect/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/session 123456/i)).toBeNull();
   });
 
   it('blocks CITIZEN from /staff via RoleGuard and validates Register consent rules', async () => {
@@ -175,6 +182,12 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
     renderRoute('/register');
 
     fireEvent.change(await screen.findByLabelText(/full name/i), { target: { value: 'Ravi' } });
+    for (const path of ['/terms', '/privacy']) {
+      expect(document.querySelector('form a[href="' + path + '"]')).toHaveAttribute(
+        'target',
+        '_blank',
+      );
+    }
     fireEvent.change(screen.getByLabelText(/email address/i), {
       target: { value: 'ravi@example.in' },
     });
@@ -243,6 +256,83 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
     expect(await screen.findByText(/no active sessions found/i)).toBeInTheDocument();
   });
 
+  it.each(['focus', 'storage', 'visibilitychange'])(
+    'refreshes the original account after verification via %s',
+    async (event) => {
+      let verified = false;
+      const fetchMock = vi.fn((input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        return Promise.resolve(
+          Response.json(
+            url.endsWith('/auth/me')
+              ? {
+                  ok: true,
+                  user: { id: 'u1', name: 'Asha', role: 'CITIZEN', isEmailVerified: verified },
+                }
+              : { ok: true, sessions: [] },
+          ),
+        );
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      renderRoute('/account');
+      expect(await screen.findByText('Resend verification email')).toBeInTheDocument();
+      verified = true;
+      if (event === 'storage') {
+        fireEvent(window, new StorageEvent('storage', { key: 'civicconnect.emailVerifiedAt' }));
+      } else if (event === 'visibilitychange') {
+        fireEvent(document, new Event(event));
+      } else {
+        fireEvent(window, new Event(event));
+      }
+      expect(await screen.findByText('Email verified')).toBeInTheDocument();
+      expect(screen.queryByText('Resend verification email')).not.toBeInTheDocument();
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          (url instanceof Request ? url.url : String(url)).includes('resend-verification'),
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it('does not show the verification form again for an already verified account', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({
+            ok: true,
+            sessions: [],
+            user: { id: 'u1', name: 'Asha', role: 'CITIZEN', isEmailVerified: true },
+          }),
+        ),
+      ),
+    );
+    renderRoute('/verify-email?token=already_used');
+    expect(await screen.findByText('Email verified')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /verify email/i })).not.toBeInTheDocument();
+  });
+
+  it('sends a signed-out visitor to login after verification without signing them in', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        return Promise.resolve(
+          Response.json({
+            ok: true,
+            csrfToken: 'nonce.sig',
+            user: url.endsWith('/auth/verify-email') ? { id: 'u1', isEmailVerified: true } : null,
+          }),
+        );
+      }),
+    );
+    renderRoute('/verify-email?token=example_token_12345678');
+    fireEvent.click(await screen.findByRole('button', { name: /verify email/i }));
+    expect(await screen.findByText(/email verified successfully/i)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/email address/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /verify email/i })).not.toBeInTheDocument();
+  });
+
   it('supports verify-email, forgot-password, reset-password, and session revoke / logout flows', async () => {
     vi.stubGlobal(
       'fetch',
@@ -275,6 +365,9 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
               { status: 200 },
             ),
           );
+        }
+        if (url.endsWith('/auth/sessions')) {
+          return Promise.resolve(Response.json({ ok: true, sessions: [] }));
         }
         if (url.endsWith('/auth/verify-email')) {
           return Promise.resolve(
@@ -314,6 +407,9 @@ describe('Web Auth routes, CSRF client, ProtectedRoute & RoleGuard', () => {
     await waitFor(() => {
       expect(screen.getByText(/email verified successfully/i)).toBeInTheDocument();
     });
+    expect(screen.getByText('Email verified')).toBeInTheDocument();
+    expect(screen.queryByText('Resend verification email')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /verify email/i })).not.toBeInTheDocument();
     cleanup();
 
     renderRoute('/forgot-password');

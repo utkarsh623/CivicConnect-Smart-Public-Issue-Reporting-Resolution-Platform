@@ -42,11 +42,21 @@ function readCookie(name: string): string | undefined {
   return undefined;
 }
 
-async function ensureCsrfToken(): Promise<string | undefined> {
+let csrfRequest: Promise<string | undefined> | undefined;
+let refreshRequest: Promise<boolean> | undefined;
+
+async function ensureCsrfToken(rejected?: string): Promise<string | undefined> {
   const existing = readCookie('cc_csrf');
-  if (existing) {
+  if (existing && existing !== rejected) {
     return existing;
   }
+  csrfRequest ??= fetchCsrfToken().finally(() => {
+    csrfRequest = undefined;
+  });
+  return csrfRequest;
+}
+
+async function fetchCsrfToken() {
   const res = await fetch(`${API_BASE}/auth/csrf`, {
     method: 'GET',
     credentials: 'include',
@@ -101,13 +111,44 @@ export async function apiFetch<T>(
 
   let response = await execute();
 
+  // A previous signing key can leave a well-formed but expired cookie. Only
+  // retry replayable authentication requests explicitly rejected before routing.
+  if (
+    response.status === 403 &&
+    method === 'POST' &&
+    typeof init.body === 'string' &&
+    [
+      '/auth/login',
+      '/auth/register',
+      '/auth/verify-email',
+      '/auth/reset-password',
+      '/auth/forgot-password',
+    ].includes(path)
+  ) {
+    const rejection = (await response
+      .clone()
+      .json()
+      .catch(() => undefined)) as { error?: { code?: string } } | undefined;
+    if (rejection?.error?.code === 'CSRF_INVALID') {
+      const fresh = await ensureCsrfToken(extraHeaders['X-CSRF-Token']);
+      if (fresh) {
+        extraHeaders['X-CSRF-Token'] = fresh;
+        response = await execute();
+      }
+    }
+  }
+
   if (
     response.status === 401 &&
     !skipRefresh &&
     !path.startsWith('/auth/refresh') &&
     !path.startsWith('/auth/login')
   ) {
-    const refreshed = await tryRefreshSession();
+    // Refresh rotates the cookie. Simultaneous requests must share a single rotation.
+    refreshRequest ??= tryRefreshSession().finally(() => {
+      refreshRequest = undefined;
+    });
+    const refreshed = await refreshRequest;
     if (refreshed) {
       const updatedCsrf = readCookie('cc_csrf');
       if (!SAFE_METHODS.has(method) && updatedCsrf) {
@@ -117,7 +158,16 @@ export async function apiFetch<T>(
     }
   }
 
-  const rawPayload: unknown = await response.json();
+  let rawPayload: unknown;
+  try {
+    rawPayload = response.status === 204 ? undefined : await response.json();
+  } catch {
+    throw new ApiClientError({
+      status: response.status,
+      code: 'INVALID_RESPONSE',
+      message: `Unexpected server response (HTTP ${response.status})`,
+    });
+  }
   const payload =
     typeof rawPayload === 'object' && rawPayload !== null
       ? (rawPayload as Record<string, unknown>)
