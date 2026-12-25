@@ -19,6 +19,18 @@ Use Windows PowerShell from the project root. Install the project dependencies f
 
 ## Recovery limits
 
+### When a scheduled run fails
+
+Run `powershell.exe -NoProfile -File scripts/run-backup.ps1 -SelfTest` to check retry handling with synthetic responses. The wrapper waits 60 seconds and retries once on a connectivity failure. Other failures return immediately to Task Scheduler. The installed copy must be updated separately when the wrapper changes.
+
+- **connectivity** — Check the current network, DNS and the Atlas project IP access list. Changing the network or VPN may change the outbound IP. A retry cannot grant access. Obtain approval for an exact address and expiration before changing the list.
+- **authentication** — Check the backup account with the owner. Keep the URI out of logs and chat.
+- **tool** or **local** — Check Database Tools, Node, local storage, the Windows profile and file access. Preserve the original archive key and all earlier archives.
+
+After correcting the cause, run the existing scheduled task and wait for it to finish. Check its exit code and archive date, then run the isolated restore test. A manual invocation of the wrapper alone does not update Task Scheduler's last result.
+
+### Archive coverage
+
 The exporter streams a gzipped mongodump archive through AES-256-GCM, checks authentication and promotes the completed file. It keeps one archive per UTC date and expires dates before the last seven calendar days after success. Failures preserve older backups. Interrupted jobs can leave encrypted partial files. A live logical dump can span concurrent writes. It excludes Redis, R2 photos, other databases and Atlas account configuration.
 
 Windows DPAPI protects the local URI and archive key separately. Keep the Windows profile, key file and archives safe. A lost machine or Windows profile can make every local backup unrecoverable. There is no off-device copy. A separate recovery key and off-device storage require a separate decision.

@@ -3,6 +3,9 @@ $ErrorActionPreference = 'Stop'
 
 function Test-BackupHealth($State, $Result, $Next, $Status, $Archive, $Now) {
     if ($State -ne 'Ready') { throw 'Backup task is not ready. If running, check again after completion.' }
+    if ($Status -match '^\S+ FAILED (connectivity|authentication|tool|local)$') {
+        throw "Backup failed ($($Matches[1])). See docs/WINDOWS-BACKUP.md."
+    }
     if ($Result -ne 0) { throw 'Last scheduled backup did not succeed.' }
     if (!$Next -or $Next -le $Now.LocalDateTime -or $Next -gt $Now.LocalDateTime.AddHours(26)) {
         throw 'No upcoming daily backup found.'
@@ -10,7 +13,7 @@ function Test-BackupHealth($State, $Result, $Next, $Status, $Archive, $Now) {
     if ($Status -notmatch '^(\S+) OK$') { throw 'Backup status missing or failed.' }
     $success = [DateTimeOffset]::ParseExact($Matches[1], 'o', [Globalization.CultureInfo]::InvariantCulture)
     if ($success -gt $Now -or $success -lt $Now.AddHours(-30)) { throw 'Backup status is stale or in the future.' }
-    if (!$Archive -or $Archive.Length -le 32) { throw 'Missing or truncated archive.' }
+    if (!$Archive -or $Archive.Length -le 36) { throw 'Missing or truncated archive.' }
     $written = $Archive.LastWriteTimeUtc
     if ($written -gt $Now.UtcDateTime -or $written -lt $Now.UtcDateTime.AddHours(-30)) {
         throw 'Archive is stale or in the future.'
@@ -31,7 +34,7 @@ if ($SelfTest) {
     foreach ($failure in @(
         @{State='Disabled'}, @{Result=1}, @{Next=$null}, @{Status='FAILED'},
         @{Status=$now.AddDays(-2).ToString('o') + ' OK'}, @{Archive=$null},
-        @{Archive=@{Length=10}}, @{Archive=@{Length=200; LastWriteTimeUtc=$now.UtcDateTime.AddDays(-2)}},
+        @{Archive=@{Length=36}}, @{Archive=@{Length=200; LastWriteTimeUtc=$now.UtcDateTime.AddDays(-2)}},
         @{Archive=@{Length=200; LastWriteTimeUtc=$now.UtcDateTime; Name='atlas-2026-12-25.ccbak'}}
     )) {
         $sample = $valid.Clone()
