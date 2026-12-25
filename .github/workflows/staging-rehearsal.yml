@@ -1,0 +1,79 @@
+name: Isolated staging rehearsal
+on:
+  push:
+    branches:
+      [
+        codex/staging-browser-qa,
+        codex/pilot-readiness,
+        codex/session-backup-checks,
+        codex/pilot-validation,
+        codex/r2-continuity,
+        codex/pilot-audit-dec25,
+      ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      cache:
+        image: redis:7.4-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare disposable candidate
+        run: |
+          npm ci
+          npm run build --workspace=@civicconnect/shared
+          npm run staging:build
+      - name: Test encrypted backup and recovery with synthetic data and in-memory storage
+        run: |
+          bash scripts/prepare-cloud-backup.sh --test
+          PATH="$PWD/dist/backup-tools:$PATH" node --test scripts/cloud-backup.test.cjs
+      - name: Verify signing key rotation and privacy notice in isolation
+        run: npm test -- apps/api/src/modules/auth/auth.rbac.test.ts apps/web/src/features/moderation/Moderation.test.tsx
+      - name: Test local alert receiver and deployment checks
+        run: node --test scripts/monitor-demo.test.mjs scripts/check-deploy.test.mjs
+      - name: Check isolated API, moderation and recovery
+        env:
+          STAGING_REDIS_PORT: ${{ job.services.cache.ports[6379] }}
+        run: npm run staging:check
+      - name: Benchmark synthetic reports on loopback
+        run: ./node_modules/.bin/tsx apps/api/src/scripts/loadSmoke.ts
+      - name: Mobile WebKit with synthetic photos and local notifications
+        env:
+          STAGING_REDIS_PORT: ${{ job.services.cache.ports[6379] }}
+        run: |
+          ./node_modules/.bin/playwright-core install --with-deps webkit
+          ./node_modules/.bin/tsx apps/api/src/scripts/staging.ts --webkit
+      - name: Desktop and mobile Chrome with public Turnstile test keys
+        env:
+          STAGING_REDIS_PORT: ${{ job.services.cache.ports[6379] }}
+        run: npm run staging:browser
+      - name: Revert runner to reviewed baseline and repeat health checks
+        if: always() && !cancelled()
+        env:
+          STAGING_REDIS_PORT: ${{ job.services.cache.ports[6379] }}
+        run: |
+          git switch --detach 62ea3fc5e7d4dbbd79e4274480cf9c6a46747d2c
+          test "$(git rev-parse HEAD)" = 62ea3fc5e7d4dbbd79e4274480cf9c6a46747d2c
+          npm ci
+          npm run build --workspace=@civicconnect/shared
+          npm run staging:build
+          npm run staging:check
+          echo "Runner rollback and baseline health checks passed." >> "$GITHUB_STEP_SUMMARY"

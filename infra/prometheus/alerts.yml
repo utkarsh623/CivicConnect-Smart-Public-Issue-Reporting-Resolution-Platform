@@ -9,7 +9,7 @@ groups:
           severity: critical
         annotations:
           summary: CivicConnect API instance unreachable
-          runbook_url: https://github.com/utkarsh623/CivicConnect-Smart-Public-Issue-Reporting-Resolution-Platform/blob/main/docs/RUNBOOK.md#incident-checklist
+          runbook_url: https://github.com/utkarsh623/civic-connect/blob/main/docs/RUNBOOK.md#incident-checklist
 
       - alert: CivicConnectHigh5xxRate
         expr: >
@@ -21,7 +21,7 @@ groups:
           severity: critical
         annotations:
           summary: API 5xx error rate exceeded 2% for 5 minutes
-          runbook_url: https://github.com/utkarsh623/CivicConnect-Smart-Public-Issue-Reporting-Resolution-Platform/blob/main/docs/RUNBOOK.md#rollback
+          runbook_url: https://github.com/utkarsh623/civic-connect/blob/main/docs/RUNBOOK.md#rollback
 
       - alert: CivicConnectHighP95Latency
         expr: >
@@ -34,7 +34,7 @@ groups:
           severity: warning
         annotations:
           summary: API p95 latency exceeded 500ms SLO target
-          runbook_url: https://github.com/utkarsh623/CivicConnect-Smart-Public-Issue-Reporting-Resolution-Platform/blob/main/docs/RUNBOOK.md#incident-checklist
+          runbook_url: https://github.com/utkarsh623/civic-connect/blob/main/docs/RUNBOOK.md#incident-checklist
 
       - alert: CivicConnectEventLoopLagHigh
         expr: nodejs_eventloop_lag_p99_seconds > 0.25 or civicconnect_nodejs_eventloop_lag_p99_seconds > 0.25
@@ -43,7 +43,7 @@ groups:
           severity: warning
         annotations:
           summary: Node.js event loop lag p99 exceeded 250ms
-          runbook_url: https://github.com/utkarsh623/CivicConnect-Smart-Public-Issue-Reporting-Resolution-Platform/blob/main/docs/RUNBOOK.md#incident-checklist
+          runbook_url: https://github.com/utkarsh623/civic-connect/blob/main/docs/RUNBOOK.md#incident-checklist
 
       - alert: CivicConnectUploadFailureSpike
         expr: sum(rate(civicconnect_upload_failures_total[10m])) > 0.5
@@ -52,4 +52,4 @@ groups:
           severity: warning
         annotations:
           summary: Elevated rate of rejected or failed media uploads
-          runbook_url: https://github.com/utkarsh623/CivicConnect-Smart-Public-Issue-Reporting-Resolution-Platform/blob/main/docs/RUNBOOK.md#abuse-wave-response
+          runbook_url: https://github.com/utkarsh623/civic-connect/blob/main/docs/RUNBOOK.md#abuse-wave-response

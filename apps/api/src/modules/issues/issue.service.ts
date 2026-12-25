@@ -35,6 +35,7 @@ import { IssueModel, type IssueDocument } from './issue.model.js';
 import { IssueHistoryModel, type IssueHistoryDocument } from './issueHistory.model.js';
 import { computePriorityScore } from './priority.service.js';
 import { UpvoteModel } from './upvote.model.js';
+import { communityResults } from './community.service.js';
 import {
   findAuthorityManagerIds,
   type NotificationDispatcher,
@@ -144,7 +145,9 @@ export async function createIssue(
     category: input.category,
   });
 
-  const [scoringConfig, possibleDuplicates] = await Promise.all([
+  const activeAuthority =
+    resolution.routing.status === 'AUTHORITY_ACTIVE' ? resolution.routing.authority : null;
+  const [scoringConfig, possibleDuplicates, policy] = await Promise.all([
     getScoringConfig(),
     findDuplicateCandidates({
       title: input.title,
@@ -152,11 +155,13 @@ export async function createIssue(
       category: input.category,
       coordinates: [lng, lat],
     }),
+    activeAuthority ? AuthorityModel.findById(activeAuthority.id).select('slaRules').exec() : null,
   ]);
 
-  const activeAuthority =
-    resolution.routing.status === 'AUTHORITY_ACTIVE' ? resolution.routing.authority : null;
   const slaHours =
+    policy?.slaRules.find(
+      (rule) => rule.category === input.category && rule.severity === input.severity,
+    )?.hours ??
     activeAuthority?.defaultSlaHours ??
     scoringConfig.defaultSlaHoursBySeverity[input.severity] ??
     72;
@@ -436,14 +441,20 @@ export async function listPublicIssues(query: ListIssuesQuery) {
     IssueModel.countDocuments(filter).exec(),
   ]);
 
-  const authMap = await buildAuthorityMap(docs);
-
   return {
-    items: docs.map((doc) => toPublicSummary(doc, authMap)),
+    items: await summariesWithCommunity(docs),
     page: query.page,
     limit: query.limit,
     total,
   };
+}
+
+async function summariesWithCommunity(docs: IssueDocument[]) {
+  const [authMap, checks] = await Promise.all([buildAuthorityMap(docs), communityResults(docs)]);
+  return docs.map((doc) => ({
+    ...toPublicSummary(doc, authMap),
+    communityVerified: checks.get(doc._id.toString())?.verified ?? false,
+  }));
 }
 
 export async function getIssueByIdOrPublicId(
@@ -465,7 +476,8 @@ export async function getIssueByIdOrPublicId(
     }
   }
 
-  const [authMap, historyDocs, existingUpvote] = await Promise.all([
+  const [checks, authMap, historyDocs, existingUpvote] = await Promise.all([
+    communityResults([doc], viewer),
     buildAuthorityMap([doc]),
     IssueHistoryModel.find({ issueId: doc._id }).sort({ createdAt: 1 }).exec(),
     viewer && mongoose.Types.ObjectId.isValid(viewer.id)
@@ -476,9 +488,13 @@ export async function getIssueByIdOrPublicId(
       : Promise.resolve(null),
   ]);
 
-  return buildIssueDetailFromParts(doc, authMap, historyDocs, viewer, {
+  const detail = buildIssueDetailFromParts(doc, authMap, historyDocs, viewer, {
     hasUpvoted: Boolean(existingUpvote),
   });
+  const communityResolution = checks.get(doc._id.toString());
+  return communityResolution
+    ? { ...detail, communityResolution, communityVerified: communityResolution.verified }
+    : detail;
 }
 
 export async function listUserIssues(userId: string, page: number, limit: number) {
@@ -488,10 +504,8 @@ export async function listUserIssues(userId: string, page: number, limit: number
     IssueModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).exec(),
     IssueModel.countDocuments(filter).exec(),
   ]);
-  const authMap = await buildAuthorityMap(docs);
-
   return {
-    items: docs.map((doc) => toPublicSummary(doc, authMap)),
+    items: await summariesWithCommunity(docs),
     page,
     limit,
     total,

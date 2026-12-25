@@ -4,7 +4,18 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  ...(mode === 'staging' || mode === 'staging-browser'
+    ? {
+        envDir: false,
+        define: {
+          'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api/v1'),
+          'import.meta.env.VITE_SENTRY_DSN': 'undefined',
+          'import.meta.env.VITE_TURNSTILE_SITE_KEY':
+            mode === 'staging-browser' ? JSON.stringify('1x00000000000000000000AA') : 'undefined',
+        },
+      }
+    : {}),
   plugins: [
     react(),
     tailwindcss(),
@@ -31,6 +42,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/(health|ready)(?:\?|$)/, /^\/\.well-known\//],
       },
     }),
   ],
@@ -40,6 +52,7 @@ export default defineConfig({
     },
   },
   build: {
+    outDir: mode === 'staging' || mode === 'staging-browser' ? 'build/' + mode : 'dist',
     // maplibre-gl (~1 MB raw / ~269 kB gzip) is already isolated behind lazy route imports
     chunkSizeWarningLimit: 1100,
   },
@@ -47,6 +60,11 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
+      '/api/socket.io': {
+        target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
+        ws: true,
+        changeOrigin: true,
+      },
       '/api': {
         target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
         changeOrigin: true,
@@ -59,11 +77,10 @@ export default defineConfig({
         target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
         changeOrigin: true,
       },
-      '/socket.io': {
+      '/.well-known/security.txt': {
         target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:4000',
-        ws: true,
         changeOrigin: true,
       },
     },
   },
-});
+}));

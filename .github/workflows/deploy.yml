@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Build API production image
         run: docker build -f infra/docker/api.Dockerfile -t civicconnect-api:${{ github.sha }} .
@@ -44,25 +44,36 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Trigger Render Staging Deploy
         env:
           HOOK_URL: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK_URL }}
+          API_URL: ${{ secrets.STAGING_API_URL }}
         run: |
           if [ -z "$HOOK_URL" ]; then
             echo "RENDER_STAGING_DEPLOY_HOOK_URL not configured; skipping live trigger."
             exit 0
           fi
-          curl -fsS -X POST "$HOOK_URL"
+          test -n "$API_URL" || { echo "::error::Missing STAGING_API_URL"; exit 1; }
+          curl -fsS -o /dev/null -X POST "$HOOK_URL"
 
       - name: Post-Deploy /ready Smoke Test
         env:
-          STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
+          API_URL: ${{ secrets.STAGING_API_URL }}
+          EXPECTED_REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+          HOOK_CONFIGURED: ${{ secrets.RENDER_STAGING_DEPLOY_HOOK_URL != '' }}
         run: |
-          if [ -z "$STAGING_API_URL" ]; then
-            echo "STAGING_API_URL not configured; skipping live smoke check."
+          if [ "$HOOK_CONFIGURED" != 'true' ]; then
+            echo "No staging deployment requested."
             exit 0
           fi
-          curl -fsS --retry 10 --retry-delay 5 "${STAGING_API_URL}/ready"
+          node scripts/check-deploy.mjs
 
   deploy-production:
     name: Promote to Production (Manual Approval)
@@ -71,21 +82,31 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Trigger Render Production Deploy
         env:
           HOOK_URL: ${{ secrets.RENDER_PROD_DEPLOY_HOOK_URL }}
+          API_URL: ${{ secrets.PROD_API_URL }}
         run: |
           if [ -z "$HOOK_URL" ]; then
             echo "RENDER_PROD_DEPLOY_HOOK_URL not configured; configure secrets before promoting."
             exit 1
           fi
-          curl -fsS -X POST "$HOOK_URL"
+          test -n "$API_URL" || { echo "::error::Missing PROD_API_URL"; exit 1; }
+          curl -fsS -o /dev/null -X POST "$HOOK_URL"
 
       - name: Post-Deploy /ready Smoke Test (Rollback Alert on Failure)
         env:
-          PROD_API_URL: ${{ secrets.PROD_API_URL }}
+          API_URL: ${{ secrets.PROD_API_URL }}
+          EXPECTED_REVISION: ${{ github.sha }}
         run: |
-          curl -fsS --retry 10 --retry-delay 5 "${PROD_API_URL}/ready" || (
-            echo "::error::Production /ready smoke test failed — trigger Render rollback immediately (docs/RUNBOOK.md)."
+          node scripts/check-deploy.mjs || (
+            echo "::error::Verify the Render deploy and review rollback steps in docs/RUNBOOK.md."
             exit 1
           )

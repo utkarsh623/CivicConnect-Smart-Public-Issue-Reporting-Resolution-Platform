@@ -141,7 +141,9 @@ describe('System probes, middleware & error handling (Phase 1)', () => {
       },
     });
 
-    expect((await request(prodApp).get('/health')).status).toBe(200);
+    const health = await request(prodApp).get('/health');
+    expect(health.status).toBe(200);
+    expect(health.headers['content-security-policy']).toContain('upgrade-insecure-requests');
     expect((await request(prodApp).get('/missing')).status).toBe(404);
     expect(badRequest('invalid input').statusCode).toBe(400);
     expect(serviceUnavailable('down').statusCode).toBe(503);

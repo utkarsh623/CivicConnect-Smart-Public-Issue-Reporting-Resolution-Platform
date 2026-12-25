@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import {
+  GEO_UNIT_TYPES,
   isWithinIndiaBounds,
   type AuthorityPublicSummary,
   type CreateGeoUnitInput,
@@ -10,7 +11,7 @@ import {
   type LocationResolutionResult,
   type RoutingStatus,
 } from '@civicconnect/shared';
-import { conflict } from '../../lib/errors.js';
+import { badRequest, conflict } from '../../lib/errors.js';
 import { AuthorityModel, type AuthorityDocument } from '../authorities/authority.model.js';
 import { DepartmentModel } from '../authorities/department.model.js';
 import { GeoUnitModel, type GeoUnitDocument } from './geoUnit.model.js';
@@ -69,6 +70,16 @@ export async function listGeoUnits(query: ListGeoUnitsQuery): Promise<GeoUnitSum
 }
 
 export async function createGeoUnit(input: CreateGeoUnitInput): Promise<GeoUnitSummary> {
+  const parentType = GEO_UNIT_TYPES[GEO_UNIT_TYPES.indexOf(input.type) - 1];
+  if (!parentType && input.parentId) throw badRequest('A state cannot have a parent');
+  if (
+    parentType &&
+    (!input.parentId ||
+      !mongoose.isObjectIdOrHexString(input.parentId) ||
+      !(await GeoUnitModel.exists({ _id: input.parentId, type: parentType })))
+  ) {
+    throw badRequest(`Select an existing ${parentType} for this ${input.type}`);
+  }
   const existing = await GeoUnitModel.findOne({ type: input.type, code: input.code }).exec();
   if (existing) {
     throw conflict(`GeoUnit ${input.type}:${input.code} already exists`, 'GEO_UNIT_EXISTS');
@@ -85,10 +96,7 @@ export async function createGeoUnit(input: CreateGeoUnitInput): Promise<GeoUnitS
     type: input.type,
     code: input.code,
     name: input.name,
-    parentId:
-      input.parentId && mongoose.Types.ObjectId.isValid(input.parentId)
-        ? new mongoose.Types.ObjectId(input.parentId)
-        : null,
+    parentId: input.parentId ? new mongoose.Types.ObjectId(input.parentId) : null,
     boundary: input.boundary,
     center: { type: 'Point', coordinates: centerCoords },
     source: input.source,

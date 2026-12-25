@@ -5,10 +5,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { resetPasswordSchema, type ResetPasswordInput } from '@civicconnect/shared';
 import { ApiClientError } from '../../../lib/apiClient';
+import { useAuth } from '../hooks/useAuth';
 import { resetPasswordRequest } from '../api/authApi';
 
 export function ResetPasswordPage() {
   const { t } = useTranslation();
+  const { setUser } = useAuth();
   const [searchParams] = useSearchParams();
   const [done, setDone] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -26,6 +28,7 @@ export function ResetPasswordPage() {
     setErrorMessage(null);
     try {
       await resetPasswordRequest(values);
+      setUser(null);
       setDone(true);
     } catch (err) {
       setErrorMessage(err instanceof ApiClientError ? err.message : 'Reset failed');

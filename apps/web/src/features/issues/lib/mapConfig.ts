@@ -13,6 +13,10 @@ export function ensureMapLibreWorker(): void {
 export const MAP_STYLE_URL =
   import.meta.env.VITE_MAP_TILE_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty';
 
+// MapLibre already displays the attribution supplied by the active sources.
+export const MAP_ATTRIBUTION_OPTIONS = import.meta.env.VITE_MAP_ATTRIBUTION
+  ? { customAttribution: import.meta.env.VITE_MAP_ATTRIBUTION }
+  : {};
 export const MAP_ATTRIBUTION =
   import.meta.env.VITE_MAP_ATTRIBUTION || '© OpenFreeMap © OpenMapTiles Data from OpenStreetMap';
 

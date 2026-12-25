@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   deleteMyAccountRequest,
   exportMyDataRequest,
@@ -14,6 +14,7 @@ import { useAuth } from '../hooks/useAuth';
 export function AccountSessionsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const state: unknown = useLocation().state;
   const queryClient = useQueryClient();
   const { user, setUser } = useAuth();
   const [notice, setNotice] = useState<string | null>(null);
@@ -69,6 +70,8 @@ export function AccountSessionsPage() {
           <div>
             <dt className="text-xs text-slate-500">{t('auth.emailLabel')}</dt>
             <dd className="font-medium">{user.email}</dd>
+            <dt className="mt-2 text-xs text-slate-500">{t('management.accountId')}</dt>
+            <dd className="break-all font-mono text-sm select-all">{user.id}</dd>
           </div>
           <div>
             <dt className="text-xs text-slate-500">Role</dt>
@@ -99,7 +102,15 @@ export function AccountSessionsPage() {
           )}
         </div>
 
-        {notice && <p className="mt-3 text-xs text-emerald-700 dark:text-emerald-300">{notice}</p>}
+        {user.isEmailVerified &&
+          (state as { verifiedId?: string } | null)?.verifiedId === user.id && (
+            <p role="status" className="mt-3 text-sm text-emerald-700 dark:text-emerald-300">
+              {t('auth.verifySuccess')}
+            </p>
+          )}
+        {!user.isEmailVerified && notice && (
+          <p className="mt-3 text-xs text-emerald-700 dark:text-emerald-300">{notice}</p>
+        )}
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">

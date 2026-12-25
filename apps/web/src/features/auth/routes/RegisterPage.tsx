@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { emailSchema, passwordSchema } from '@civicconnect/shared';
 import { ApiClientError } from '../../../lib/apiClient';
+import { getTurnstileSiteKey, TurnstileWidget } from '../../../components/ui/TurnstileWidget';
 import { registerRequest } from '../api/authApi';
 import { useAuth } from '../hooks/useAuth';
 
@@ -28,6 +29,9 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const { setUser } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
+  const turnstileSiteKey = getTurnstileSiteKey();
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
   const {
     register,
@@ -43,19 +47,30 @@ export function RegisterPage() {
 
   const onSubmit = async (values: RegisterFormValues) => {
     setServerError(null);
+    if (turnstileSiteKey && !captchaToken) {
+      setServerError(t('captcha.requiredError'));
+      return;
+    }
     try {
-      const user = await registerRequest({
-        name: values.name,
-        email: values.email,
-        password: values.password,
-        locale: i18n.language === 'hi' ? 'hi' : 'en',
-        acceptTerms: true,
-        confirmAge18Plus: true,
-      });
+      const user = await registerRequest(
+        {
+          name: values.name,
+          email: values.email,
+          password: values.password,
+          locale: i18n.language === 'hi' ? 'hi' : 'en',
+          acceptTerms: true,
+          confirmAge18Plus: true,
+        },
+        captchaToken ?? undefined,
+      );
       setUser(user);
       void navigate('/account', { replace: true });
     } catch (err) {
       setServerError(err instanceof ApiClientError ? err.message : 'Unable to register');
+      if (turnstileSiteKey) {
+        setCaptchaToken(null);
+        setCaptchaResetKey((k) => k + 1);
+      }
     }
   };
 
@@ -128,6 +143,14 @@ export function RegisterPage() {
         </div>
 
         <div className="space-y-2 pt-1 text-xs">
+          <div className="flex flex-wrap gap-4 text-sm text-teal-700 underline dark:text-teal-300">
+            <Link to="/terms" target="_blank" rel="noopener noreferrer">
+              {t('legal.termsTitle')}
+            </Link>
+            <Link to="/privacy" target="_blank" rel="noopener noreferrer">
+              {t('legal.privacyTitle')}
+            </Link>
+          </div>
           <label className="flex items-start gap-2">
             <input type="checkbox" {...register('acceptTerms')} className="mt-0.5 h-4 w-4" />
             <span>{t('auth.acceptTermsLabel')}</span>
@@ -144,6 +167,12 @@ export function RegisterPage() {
             <p className="text-red-700 dark:text-red-400">{errors.confirmAge18Plus.message}</p>
           )}
         </div>
+
+        <TurnstileWidget
+          siteKey={turnstileSiteKey}
+          resetKey={captchaResetKey}
+          onTokenChange={setCaptchaToken}
+        />
 
         <button
           type="submit"

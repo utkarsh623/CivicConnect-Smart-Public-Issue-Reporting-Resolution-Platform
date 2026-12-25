@@ -141,6 +141,10 @@ describe('Web Phase 9 Moderation Queue & Legal / Error Pages', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Privacy Policy' })).toBeInTheDocument();
+    expect(screen.getByText(/map pin are public/i)).toBeInTheDocument();
+    expect(screen.getByText(/clearing site data/i)).toBeInTheDocument();
+    expect(screen.getByText(/withdrawal records can remain stored/i)).toBeInTheDocument();
+    expect(screen.getByText(/encrypted database backups/i)).toBeInTheDocument();
     expect(screen.getByText(/legal review before public launch/i)).toBeInTheDocument();
     unmount();
 

@@ -1,3 +1,6 @@
+// The access cookie is scoped to /api, including the Socket.IO handshake.
+export const REALTIME_PATH = '/api/socket.io';
+
 export const APP_NAME = 'CivicConnect';
 export const APP_TAGLINE = 'Report. Track. Resolve.';
 
@@ -18,3 +21,4 @@ export * from './schemas/moderation.schema.js';
 export * from './schemas/notification.schema.js';
 export * from './schemas/smart.schema.js';
 export * from './policies/rbac.policy.js';
+export * from './telemetry.js';

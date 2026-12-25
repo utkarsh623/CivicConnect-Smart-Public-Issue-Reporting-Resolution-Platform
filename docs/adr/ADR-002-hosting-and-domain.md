@@ -18,8 +18,8 @@
    - **Free vs Launch Tier:** Render's Hobby free Web Service spins down after 15 minutes of inactivity (~30–60 s cold start) and includes 5 GB/mo outbound bandwidth; acceptable for Phase 1–9 staging, while public launch (Phase 10–11) requires upgrading `api` to **Starter ($7/mo, always-on)** so WebSockets and BullMQ/cron jobs stay active.
    - Maintain `infra/caddy/Caddyfile` + Dockerfiles so migrating to a single India/SG VPS (Option B) remains possible later.
 2. **Domain & Cookie Topology:**
-   - **Local dev:** Vite proxies `/api/*`, `/socket.io/*`, and `/health` to `api:4000` on `localhost` (`civicconnect.example.in` used only as a doc/config placeholder until a real domain is purchased in Phase 10).
-   - **Staging/Production:** Because `*.onrender.com` is on the Public Suffix List (preventing shared parent-domain cookies across `web.onrender.com` and `api.onrender.com`), use **either** one custom `.in` / `.org.in` parent domain (Render Hobby includes 2 free custom domains + TLS: `app.<domain>` + `api.<domain>` with parent-domain cookies + CSRF, or Cloudflare/Caddy routing `/api/*` and `/socket.io/*` on the same origin) **or** temporarily run staging API + static bundle from one Render origin until the custom domain is attached.
+   - **Local dev:** Vite proxies `/api/*`, `/api/socket.io/*`, and `/health` to `api:4000` on `localhost` (`civicconnect.example.in` used only as a doc/config placeholder until a real domain is purchased in Phase 10).
+   - **Staging/Production:** Because `*.onrender.com` is on the Public Suffix List (preventing shared parent-domain cookies across `web.onrender.com` and `api.onrender.com`), use **either** one custom `.in` / `.org.in` parent domain (Render Hobby includes 2 free custom domains + TLS: `app.<domain>` + `api.<domain>` with parent-domain cookies + CSRF, or Cloudflare/Caddy routing `/api/*` and `/api/socket.io/*` on the same origin) **or** temporarily run staging API + static bundle from one Render origin until the custom domain is attached.
 
 ## Consequences
 

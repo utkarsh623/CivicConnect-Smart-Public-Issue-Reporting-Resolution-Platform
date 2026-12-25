@@ -29,10 +29,16 @@ export async function loginRequest(input: LoginInput): Promise<PublicUser> {
   return data.user;
 }
 
-export async function registerRequest(input: RegisterInput): Promise<PublicUser> {
+export async function registerRequest(
+  input: RegisterInput,
+  captchaToken?: string,
+): Promise<PublicUser> {
   const { data } = await apiFetch<{ ok: true; user: PublicUser }>('/auth/register', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(captchaToken ? { 'X-Captcha-Token': captchaToken } : {}),
+    },
     body: JSON.stringify(input),
   });
   return data.user;

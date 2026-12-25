@@ -1,19 +1,35 @@
 # CivicConnect
 
-**Report. Track. Resolve.**
-
-CivicConnect is a full-stack civic-issue reporting and resolution platform built for India as an npm-workspaces TypeScript monorepo.
+CivicConnect lets residents in India report local problems, find nearby reports and follow updates from participating teams. It uses React, TypeScript, Express, MongoDB and Socket.IO.
 
 > **Important Disclosure:** CivicConnect is an **independent civic-tech platform, not an official government service**. Reports can be submitted from anywhere in India, while official resolution tracking exists **only where a local authority or team has onboarded**. Everywhere else, reports operate as a transparent public map and evidence-backed record.  
 > **Emergencies:** Do not report emergencies here — **call 112** (India's single national emergency helpline).
 
 ---
 
-## Core Workflow
+## Follow a report
 
-`Citizen Reports (Photo + GPS + Category)` → `Validate, Check Duplicates & Score Priority` → `Route to Onboarded Authority` → `Staff Resolves with Proof Photo` → `Citizen Confirms or Reopens (Audited)`
+Search by tracking ID on the home page to open a report, or enter keywords to filter public reports. The footer links to service diagnostics at `/status`.
 
-## Key Capabilities (Phases 0–10 Implemented)
+Choose the actual location before submitting. New photo uploads need a connection. Saving a report offline keeps references to uploaded photos on this device. Sign in with the same account to resume an account draft. Guest drafts use shared browser storage. When Turnstile is enabled, complete a fresh challenge for each queued report.
+
+A resident spots a broken streetlight, adds a photo and drops a pin on the map. The platform checks nearby reports for possible duplicates before looking up the team responsible for that location.
+
+```mermaid
+flowchart TD
+    A[Submit photo and location] --> B[Check for duplicates and score priority]
+    B --> C{Local team onboarded?}
+    C -->|No| D[Keep the report on the public map]
+    C -->|Yes| E[Assign to a team]
+    E --> F[Upload proof of resolution]
+    F --> G{Resident confirms?}
+    G -->|Yes| H[Confirm resolution]
+    G -->|Reopen| E
+```
+
+[Run the demo](docs/PILOT_AND_DEMO.md) · [Explore the architecture](docs/ARCHITECTURE.md) · [Read the API guide](docs/API.md)
+
+## Key Capabilities (Phases 0–12b Implemented)
 
 - **Auth, Sessions & 6-Role RBAC (`Phase 2`):** Argon2id hashing, HttpOnly access (`15m`) + rotating refresh cookies (`30d`) with reuse family revocation, HMAC double-submit CSRF, 5-failure lockout, single-use email verify/reset tokens, DPDP export/deletion (`/me/export`, `DELETE /me`), and central `can(actor, action, resource)` policy across `CITIZEN`, `DEPARTMENT_STAFF`, `DEPARTMENT_MANAGER`, `STATE_ADMIN`, `MODERATOR`, and `SUPER_ADMIN`.
 - **India Geo-Routing & Authorities (`Phase 3`):** All 36 official LGD State/UT codes (`GODL-India`), RFC 7946 CCW polygon checks, sparse `2dsphere` authority coverage routing, and honest `NO_AUTHORITY_ONBOARDED` fallback.
@@ -22,8 +38,9 @@ CivicConnect is a full-stack civic-issue reporting and resolution platform built
 - **Workflow State Machine & Authority Tools (`Phase 6`):** Shared data-driven 9×9 transition table (`409` invalid jumps), mandatory proof photos on `RESOLVED`, 1-time 14-day citizen reopen archiving prior proof in `IssueHistory`, isolated `PUBLIC`/`INTERNAL` comments, staff queue, and bulk assign.
 - **Realtime Notifications & Jobs (`Phase 7`):** DB-first `Notification` persistence, Socket.IO with `@socket.io/redis-adapter` and `cc_access` cookie JWT handshake (server-assigned rooms only), BullMQ email queue with HTML-escaped templates & exponential retry fallback, hourly SLA `AT_RISK`/`OVERDUE` escalation, and 14-day auto-close.
 - **Smart Features & Analytics (`Phase 8`):** Configurable priority formula (`P = 0.4·S + 0.3·I + 0.2·A + 0.1·T`) with breakdown UI and DB-backed `SUPER_ADMIN` config, deterministic Unicode duplicate detection supporting **English + Hindi Devanagari** (never auto-merges), atomic idempotent upvotes, cached hotspot aggregations, scoped `$facet` Recharts dashboard (`/admin`), and formula-injection-safe CSV export.
-- **Security Hardening & Moderation (`Phase 9`):** Tuned Helmet CSP, production HSTS, RFC 9116 `/.well-known/security.txt`, optional Cloudflare Turnstile CAPTCHA hook, audited abuse flags & moderation queue (`/moderation`, hide/restore/suspend revoking sessions), bilingual EN/HI legal draft pages (`/privacy`, `/terms`, `/community-guidelines`, `/accessibility`, `/error`), and STRIDE + OWASP Top 10 docs.
-- **Deployment & Observability (`Phase 10`):** Token-protected Prometheus `/metrics` (`prom-client`) with cardinality normalization, opt-in PII-scrubbed Sentry SDK hooks (`@sentry/node` & `@sentry/react`), hourly token/notification retention job, Prometheus alert rules, provisioned Grafana dashboard, `render.yaml` Blueprint, `.github/workflows/deploy.yml`, backup/restore parity drill, and full `docs/RUNBOOK.md`.
+- **Security Hardening & Moderation (`Phase 9`):** Tuned Helmet CSP, production HSTS, RFC 9116 `/.well-known/security.txt`, Cloudflare Turnstile CAPTCHA (`TurnstileWidget` + backend verifier), audited abuse flags & moderation queue (`/moderation`, hide/restore/suspend revoking sessions), bilingual EN/HI legal draft pages (`/privacy`, `/terms`, `/community-guidelines`, `/accessibility`, `/error`), and STRIDE + OWASP Top 10 docs.
+- **Deployment & Observability (`Phase 10`):** Token-protected Prometheus `/metrics` (`prom-client`) with domain counters and cardinality normalization, opt-in PII-scrubbed Sentry SDK hooks (`@sentry/node` & `@sentry/react`), hourly token/notification retention job, Prometheus alert rules, provisioned Grafana dashboard, `render.yaml` Blueprint, `.github/workflows/deploy.yml`, backup/restore parity drill, and full `docs/RUNBOOK.md`.
+- **Interoperability & Public APIs (`Phases 12a–12b`):** Open311 GeoReport v2 read/export endpoints (`/api/v1/open311/v2`), OpenAPI 3.1 spec (`/api/v1/openapi.json`), authority onboarding guide (`docs/AUTHORITY_ONBOARDING.md`), and SHA-256 hashed public read-only API keys with scoped quotas.
 
 ---
 
@@ -39,7 +56,7 @@ flowchart LR
   S3[("S3 / Cloudflare R2 / RustFS")]
   Obs["Prometheus + Grafana + Sentry"]
 
-  Web -- "/api/v1 (CSRF + HttpOnly Cookies) & /socket.io" --> API
+  Web -- "/api/v1 (CSRF + HttpOnly Cookies) & /api/socket.io" --> API
   Web -.-> Shared
   API -.-> Shared
   API --> Mongo
@@ -69,16 +86,16 @@ civicconnect/
 
 Measured directly on the repository (`npm run test:coverage`, `loadSmoke.ts`, `backupDrill.ts`):
 
-| Check                                                         | Result                                                                                                    |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Automated tests (Vitest + Supertest + Testing Library)        | `29` test files, `95` tests passing                                                                       |
-| Global v8 code coverage (70% threshold)                       | Statements `80.43%`, Branches `70.01%`, Functions `79.67%`, Lines `82.86%`                                |
-| Production dependency audit (`npm audit --omit=dev`)          | `0` vulnerabilities across `268` packages (`4` moderate dev-only in `vite-plugin-pwa`)                    |
-| 10,000-issue map benchmark (`map.test.ts`, in-memory MongoDB) | `GET /issues/map zoom=5`: `61ms`; `zoom=13` (capped 100): `33ms`; `GET /issues/nearby`: `9ms`             |
-| Concurrent load smoke (`loadSmoke.ts`, 500 seeded issues)     | `20` concurrency, `600` reqs, `0` errors, **`300.9 RPS`**, `p50: 65.1ms`, **`p95: 97.8ms`**, `p99: 144ms` |
-| Backup & restore parity drill (`backupDrill.ts`)              | `250` docs backed up (`13ms`) and restored (`82ms`), `parityVerified: true`                               |
+| Check                                                         | Result                                                                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Automated tests (Vitest + Supertest + Testing Library)        | `36` test files, `144` tests passing                                                                         |
+| Global v8 code coverage (70% threshold)                       | Statements `82.23%`, Branches `72.74%`, Functions `81.92%`, Lines `84.52%`                                   |
+| Production dependency audit (`npm audit --omit=dev`)          | `0` vulnerabilities across `268` packages (`4` moderate dev-only in `vite-plugin-pwa`)                       |
+| 10,000-issue map benchmark (`map.test.ts`, in-memory MongoDB) | `GET /issues/map zoom=5`: `61ms`; `zoom=13` (capped 100): `33ms`; `GET /issues/nearby`: `9ms`                |
+| Concurrent load smoke (`loadSmoke.ts`, 500 seeded issues)     | `20` concurrency, `600` reqs, `0` errors, **`298.4 RPS`**, `p50: 65.4ms`, **`p95: 104.1ms`**, `p99: 162.7ms` |
+| Backup & restore parity drill (`backupDrill.ts`)              | `250` docs backed up (`13ms`) and restored (`82ms`), `parityVerified: true`                                  |
 
-> **Honest Pilot Status:** No real-world pilot or production user traffic has been launched yet. Do not quote synthetic test benchmarks as real citizen impact. Use [docs/PILOT_AND_DEMO.md](docs/PILOT_AND_DEMO.md) to run and measure an honest pilot.
+> **Honest Pilot Status:** The independent pilot app is deployed for testing and demo, while public launch and real-world citizen/authority traffic are still pending (see [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)). Do not quote synthetic test benchmarks as real citizen impact. Use [docs/PILOT_AND_DEMO.md](docs/PILOT_AND_DEMO.md) to run and measure an honest pilot.
 
 ---
 
@@ -130,7 +147,8 @@ npx tsx apps/api/src/scripts/backupDrill.ts
 
 ## Deployment
 
-See [`render.yaml`](render.yaml), [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), [docs/RUNBOOK.md](docs/RUNBOOK.md), and the pre-launch status in [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
+- **Free demo** — [Open the free Blueprint on Render](https://render.com/deploy?repo=https://github.com/utkarsh623/civic-connect/tree/codex/render-free) and follow the [setup guide](docs/RENDER_FREE.md). One free Node service serves the website and API together.
+- **Production** — [`render.yaml` on main](https://github.com/utkarsh623/civic-connect/blob/main/render.yaml) uses a paid backend. See [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), [docs/RUNBOOK.md](docs/RUNBOOK.md), and [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md).
 
 ## Documentation
 

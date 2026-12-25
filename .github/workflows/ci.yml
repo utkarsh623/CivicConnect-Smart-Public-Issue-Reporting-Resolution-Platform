@@ -13,12 +13,20 @@ jobs:
   quality-and-tests:
     name: Format, Lint, Typecheck, Tests & Build
     runs-on: ubuntu-latest
+    services:
+      staging-redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
@@ -37,9 +45,22 @@ jobs:
 
       - name: Run tests with coverage
         run: npm run test:coverage
+      - name: Test deployment verification
+        run: node --test scripts/check-deploy.test.mjs
 
       - name: Build workspaces
         run: npm run build
+
+      - name: Verify isolated BSON restore and indexes
+        run: npm run backup:check
+
+      - name: Build isolated staging frontend
+        run: npm run staging:build
+
+      - name: Exercise staging, protected metrics and outage recovery
+        env:
+          STAGING_REDIS_PORT: ${{ job.services.staging-redis.ports[6379] }}
+        run: npm run staging:check
 
   docker:
     name: Validate Compose & Build Images
@@ -47,7 +68,7 @@ jobs:
     needs: quality-and-tests
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Validate docker-compose.yml
         run: docker compose config --quiet
@@ -64,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Run dependency review
         uses: actions/dependency-review-action@v4
@@ -74,7 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout full git history
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 

@@ -13,6 +13,14 @@
     "packages/*"
   ],
   "scripts": {
+    "staging:build": "npm run build --workspace=@civicconnect/web -- --mode staging",
+    "staging": "npm run staging:build && tsx apps/api/src/scripts/staging.ts",
+    "staging:check": "tsx apps/api/src/scripts/staging.ts --smoke",
+    "staging:webkit": "npm run staging:build && tsx apps/api/src/scripts/staging.ts --webkit",
+    "staging:browser": "npm run build --workspace=@civicconnect/web -- --mode staging-browser && tsx apps/api/src/scripts/staging.ts --browser",
+    "backup:check": "tsx apps/api/src/scripts/backupDrill.ts",
+    "monitor:demo": "node scripts/monitor-demo.mjs",
+    "pilot:chandigarh": "vitest run apps/api/src/modules/issues/workflow.test.ts -t Chandigarh --reporter=verbose",
     "dev:api": "npm run dev --workspace=@civicconnect/api",
     "dev:web": "npm run dev --workspace=@civicconnect/web",
     "seed": "npm run seed --workspace=@civicconnect/api",
@@ -48,6 +56,7 @@
     "globals": "^17.15.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",
+    "playwright-core": "1.66.1",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",

@@ -4,12 +4,14 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
+import { defaultPrivacyVersion } from './config/env.js';
 import type { CookieConfig } from './lib/cookies.js';
 import { AppError, notFound } from './lib/errors.js';
 import { logger as defaultLogger } from './lib/logger.js';
 import { MemoryMailer, type Mailer } from './lib/mailer.js';
 import { createMetricsBundle, type MetricsBundle } from './lib/metrics.js';
 import { pingMongo } from './lib/mongo.js';
+import { createWebRouter } from './lib/web.js';
 import { createOptionalAuth, createRequireAuth } from './middleware/auth.middleware.js';
 import { createCaptchaMiddleware, type CaptchaConfig } from './middleware/captcha.middleware.js';
 import { createCsrfMiddleware } from './middleware/csrf.middleware.js';
@@ -59,6 +61,7 @@ import { createMeRouter } from './modules/users/me.routes.js';
 
 export interface CreateAppOptions {
   nodeEnv?: string | undefined;
+  webDist?: string | undefined;
   corsOrigins?: string[] | undefined;
   trustProxy?: number | undefined;
   readinessCheckers?: Partial<ReadinessCheckers> | undefined;
@@ -71,6 +74,7 @@ export interface CreateAppOptions {
   redisClient?: Redis | null | undefined;
   captchaConfig?: CaptchaConfig | undefined;
   securityContactEmail?: string | undefined;
+  uploadEndpoint?: string | undefined;
   metricsAuthToken?: string | undefined;
   metrics?: MetricsBundle | undefined;
   rateLimitConfig?:
@@ -110,7 +114,7 @@ function resolveAuthConfig(
     refreshDays: overrides?.refreshDays ?? 30,
     appOrigin: overrides?.appOrigin ?? 'http://localhost:5173',
     termsVersion: overrides?.termsVersion ?? '2026-12',
-    privacyVersion: overrides?.privacyVersion ?? '2026-12',
+    privacyVersion: overrides?.privacyVersion ?? defaultPrivacyVersion,
     cookieSecure: overrides?.cookieSecure ?? nodeEnv === 'production',
     cookieDomain: overrides?.cookieDomain,
   };
@@ -139,7 +143,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const requireAuth = createRequireAuth(authConfig.jwtAccessSecret);
   const optionalAuth = createOptionalAuth(authConfig.jwtAccessSecret);
   const captchaMiddleware = createCaptchaMiddleware(options.captchaConfig ?? { provider: 'none' });
-  const securityContactEmail = options.securityContactEmail ?? 'security@civicconnect.example.in';
+  const securityContactEmail = options.securityContactEmail;
+  const securityContactExpiresAt = new Date(Date.now() + 180 * 86_400_000).toISOString();
   const metrics =
     options.metrics ??
     createMetricsBundle({
@@ -166,10 +171,6 @@ export function createApp(options: CreateAppOptions = {}): Express {
   }
 
   app.use(requestIdMiddleware);
-  app.use(metrics.httpMetricsMiddleware);
-  if (options.enableHttpLogs !== false) {
-    app.use(createHttpLoggerMiddleware(options.logger ?? defaultLogger));
-  }
 
   app.use(
     helmet({
@@ -177,6 +178,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
       hsts: nodeEnv === 'production' ? { maxAge: 31_536_000, includeSubDomains: true } : false,
       contentSecurityPolicy: {
         directives: {
+          // WebKit upgrades loopback HTTP assets to HTTPS in the disposable test server.
+          ...(nodeEnv === 'test' ? { upgradeInsecureRequests: null } : {}),
           defaultSrc: ["'self'"],
           scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
           styleSrc: ["'self'", "'unsafe-inline'"],
@@ -187,6 +190,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
             'wss:',
             'https://tiles.openfreemap.org',
             'https://challenges.cloudflare.com',
+            ...(options.uploadEndpoint ? [new URL(options.uploadEndpoint).origin] : []),
             ...corsOrigins,
           ],
           workerSrc: ["'self'", 'blob:'],
@@ -198,6 +202,14 @@ export function createApp(options: CreateAppOptions = {}): Express {
       },
     }),
   );
+  // Serve the optional SPA before API logging so email-link tokens stay out of request logs.
+  if (options.webDist) {
+    app.use(createWebRouter(options.webDist));
+  }
+  app.use(metrics.httpMetricsMiddleware);
+  if (options.enableHttpLogs !== false) {
+    app.use(createHttpLoggerMiddleware(options.logger ?? defaultLogger));
+  }
   app.use(
     cors({
       credentials: true,
@@ -221,14 +233,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(sanitizeInputMiddleware);
 
   app.get('/.well-known/security.txt', (_req, res) => {
+    if (!securityContactEmail || securityContactEmail === 'security@civicconnect.example.in') {
+      res.status(404).type('text/plain').send('Security contact has not been configured.\n');
+      return;
+    }
     res
       .type('text/plain; charset=utf-8')
       .send(
         [
           `Contact: mailto:${securityContactEmail}`,
-          'Expires: 2027-12-31T23:59:59.000Z',
+          `Expires: ${securityContactExpiresAt}`,
           'Preferred-Languages: en, hi',
-          `Policy: ${authConfig.appOrigin}/about`,
         ].join('\n') + '\n',
       );
   });

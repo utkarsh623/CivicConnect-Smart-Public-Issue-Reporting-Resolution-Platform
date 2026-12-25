@@ -120,6 +120,45 @@ describe('Web Phase 6 Workflow Controls, Comments Isolation & Staff Queue', () =
     vi.unstubAllGlobals();
   });
 
+  it('shows independent votes and updates the community badge without closing a report', async () => {
+    let voted = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.endsWith('/auth/me')) return Response.json({ ok: true, user: CITIZEN_USER });
+        if (url.endsWith('/community-resolution')) {
+          expect(init?.method).toBe('PUT');
+          voted = init?.body === JSON.stringify({ vote: 'FIXED' });
+          return Response.json({ ok: true });
+        }
+        if (url.endsWith('/issues/CC-2026-000077'))
+          return Response.json({
+            ok: true,
+            issue: {
+              ...BASE_ISSUE,
+              status: 'SUBMITTED',
+              canConfirm: false,
+              authority: null,
+              routingStatus: 'NO_AUTHORITY_ONBOARDED',
+              communityResolution: {
+                fixed: voted ? 3 : 2,
+                open: 0,
+                verified: voted,
+                myVote: voted ? 'FIXED' : null,
+                canVote: true,
+              },
+            },
+          });
+        return Response.json({ ok: true, items: [], unreadCount: 0 });
+      }),
+    );
+    renderAt('/issues/CC-2026-000077');
+    fireEvent.click(await screen.findByText('I saw it fixed'));
+    expect(await screen.findByText('Community verified as fixed')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Withdraw my vote'));
+    expect(await screen.findByText('Community resolution check')).toBeInTheDocument();
+  });
+
   it('lets reporter view proof photos, confirm/reopen resolution, and hides internal note option', async () => {
     const publicComment: PublicComment = {
       id: 'c1',
@@ -177,9 +216,14 @@ describe('Web Phase 6 Workflow Controls, Comments Isolation & Staff Queue', () =
 
     renderAt('/issues/CC-2026-000077');
 
-    expect(
-      await screen.findByText(/resolution proof photos \(after\)/i, {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /dispute \/ reopen/i })).toBeInTheDocument();
+        expect(screen.getByText(/resolution proof photos \(after\)/i)).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
     expect(screen.queryByText(/internal note \(staff\/admins only\)/i)).not.toBeInTheDocument();
 
     // Reopen flow

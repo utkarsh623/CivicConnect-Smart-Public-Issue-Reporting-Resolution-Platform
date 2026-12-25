@@ -6,11 +6,15 @@
     reverse_proxy api:4000
   }
 
-  handle /socket.io/* {
+  handle /ready {
     reverse_proxy api:4000
   }
 
   handle /health {
+    reverse_proxy api:4000
+  }
+
+  handle /.well-known/security.txt {
     reverse_proxy api:4000
   }
 
